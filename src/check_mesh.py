@@ -23,3 +23,5 @@ print("Self-intersecting:", mesh.is_self_intersecting())
 print("Triangles:", len(mesh.triangles), "| Vertices:", len(mesh.vertices))
 if mesh.is_watertight():
     print("Volume:", mesh.get_volume())
+edges = mesh.get_non_manifold_edges(allow_boundary_edges=False)
+print("Non-manifold edges:", len(edges))
