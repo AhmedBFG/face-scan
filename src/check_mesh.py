@@ -1,8 +1,9 @@
 import numpy as np
 import open3d as o3d
 
-mesh = o3d.io.read_triangle_mesh("data/head_tri.ply")   # the triangulated file from before
+mesh = o3d.io.read_triangle_mesh("data/MaleHead_01.obj")   # the triangulated file from before
 mesh.compute_vertex_normals()
+mesh = mesh.simplify_quadric_decimation(target_number_of_triangles=100000)
 
 # ---------- 1. UNITS ----------
 bbox = mesh.get_axis_aligned_bounding_box()
