@@ -58,6 +58,11 @@ ICP = {
 HEATMAP = {
     "saturation_mm": 3.0,    # distances at or above this get the full color
     "colormap": "coolwarm",  # diverging: blue = inward, red = outward
+    # Vertices whose nearest point on the reference is farther than this are shown
+    # gray and left out of the statistics. Beyond ~15 mm "nearest surface" usually
+    # means the scans do not overlap there (open back, cropped neck), not real change,
+    # and the distance would be meaningless. TUNE.
+    "max_valid_distance_mm": 15.0,
 }
 
 # --------------------------------------------------------------------------
@@ -90,8 +95,12 @@ PROFILES = {
             # y 25-55, z -18..12. The side patches face sideways, so they pin down
             # the x-translation that the forehead alone cannot.
             "forehead": ((0.25, 0.75), (0.65, 0.90), (0.40, 1.00)),
-            "left_ear_area": ((0.00, 0.12), (0.12, 0.45), (0.25, 0.55)),
-            "right_ear_area": ((0.88, 1.00), (0.12, 0.45), (0.25, 0.55)),
+            # Anatomical names assume a right-handed frame, Y up, face along +Z, mesh
+            # not mirrored: then +X is the subject's LEFT (the viewer's right when
+            # looking at the face). A mirrored scan source would swap the names;
+            # alignment itself does not care, the boxes are symmetric.
+            "right_ear_area": ((0.00, 0.12), (0.12, 0.45), (0.25, 0.55)),
+            "left_ear_area": ((0.88, 1.00), (0.12, 0.45), (0.25, 0.55)),
         },
         "landmark_metrics": [
             "mouth_width",

@@ -11,7 +11,7 @@ All code uses millimeters and the project venv (`face3d`, Python 3.11).
 | Milestone | State |
 |---|---|
 | 1. ICP alignment on stable regions | done (see below) |
-| 2. Signed-distance heatmap | todo |
+| 2. Signed-distance heatmap | done (see below) |
 | 3. Synthetic validation harness | todo |
 | 4-7. Landmarks, AI report, viewer, stretch | todo |
 
@@ -37,7 +37,55 @@ Tests recover known rotations (up to 15 degrees) and shifts (up to 15 mm) within
 0.5 degrees / 0.5 mm, also with 0.3 mm noise and with a 5 mm bump outside the
 stable regions.
 
+## Milestone 2: signed-distance heatmap
+
+What it does: for every vertex of the later scan (already aligned onto the earlier
+one) it computes the distance to the earlier surface, with a sign: **positive /
+red = the later surface is outward** of the earlier one, **negative / blue =
+inward**. Colors are symmetric around 0 and saturate at +-3 mm (`HEATMAP` in
+`config.py`). Vertices with no counterpart within 15 mm are gray and excluded.
+
+- `src/core/distance.py` `signed_distance`, `distance_colors`, `colorize_mesh`
+- `src/metrics/surface_stats.py` `distance_stats` (mean, mean |d|, rms, p95, extremes, fractions)
+
+The sign comes from the reference surface normal at the closest point, not from
+Open3D's inside/outside test, because that test needs a watertight mesh and head
+scans are open.
+
+```powershell
+face3d\Scripts\python.exe -m pytest
+face3d\Scripts\python.exe -m src.viewer.heatmap_figure   # writes results/m2_heatmap.png
+```
+
+Typical use (aligned = later scan after `icp_align`):
+
+```python
+result = icp_align(later, earlier)
+later.transform(result.transform)
+d = signed_distance(later, earlier)          # d.signed_mm, d.valid
+stats = distance_stats(d.signed_mm)
+```
+
+Tests: analytic sphere cases (+2 mm out, -2 mm in, identical = 0, flipped winding,
+far vertices invalid), uniform +-2 mm shell on the head, and a +-3 mm cheek bump
+pushed through move -> align -> distance (recovered within 0.8 mm, correct sign).
+In the demo figure (simulated change) a 3 mm bump reads 2.9 mm, a 2 mm dent reads 2.1 mm.
+
 ## Known limits (for the report)
+
+- **Distance is to the NEAREST surface point**, not along a fixed direction. It
+  underestimates change on steep slopes and sideways (tangential) shifts, and the
+  sign can flicker at sharp edges, folds and open boundaries.
+- **Alignment residual looks like change.** A smooth +-0.5 mm pattern appears on
+  the neck/shoulders even for an exact copy, because small rotation errors grow
+  with distance from the fitted regions. In the no-change test the mean |d| was
+  0.17 mm, p95 0.43, max 0.6 mm. That is an optimistic, preliminary noise floor
+  (same mesh, no sensor noise); the real one comes from milestone 3. Changes
+  below it must not be reported as real.
+- **Left/right naming assumes an un-mirrored mesh** (Y up, face along +Z gives
+  +X = subject's left). A mirrored scan source swaps the names `left_ear_area` /
+  `right_ear_area` in `config.py` and the "left/right" wording in figures.
+- **The figure is a simulated change**, not a real patient comparison.
 
 - **Mesh scale is an estimate.** `head_mm.ply` looked about half of real head size
   (81 mm wide, 100 mm deep); `MESH_SCALE = 1.9` in `config.py` is a guess from
