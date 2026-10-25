@@ -1,4 +1,4 @@
-# Virtual environment
+# Virtual environments
 face3d/
 venv/
 .venv/
@@ -6,7 +6,14 @@ venv/
 # Python
 __pycache__/
 *.pyc
+.pytest_cache/
 .ipynb_checkpoints/
+
+# Secrets (not used right now, kept as a safety net)
+.env
+
+# Model weights and downloaded models
+models/
 
 # Scan data: large files and sensitive biometric data
 data/*
@@ -15,4 +22,18 @@ data/*
 *.obj
 *.stl
 *.jpg
+*.jpeg
 *.png
+
+# Generated reports (may contain face heatmaps)
+reports/*
+!reports/.gitkeep
+
+# Result figures are ignored by default because they can show faces.
+# If you decide heatmap plots are fine to share, remove the "#" below:
+# !results/*.png
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/

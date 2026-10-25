@@ -1,0 +1,16 @@
+# Core geometry and vision
+open3d
+numpy
+scipy
+trimesh
+opencv-python
+matplotlib
+mediapipe
+
+# Testing
+pytest
+
+# Reporting (template layer + optional local LLM client)
+reportlab
+jinja2
+ollama
