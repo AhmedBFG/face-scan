@@ -92,6 +92,11 @@ In the demo figure (simulated change) a 3 mm bump reads 2.9 mm, a 2 mm dent read
   typical adult proportions. Absolute millimeter values are only as reliable as that
   number until it is replaced by a measured distance. Relative comparisons between
   two scans of the same file type are not affected.
+- **Alignment residual (`rmse_mm`)** is measured on the exact stable regions at full
+  resolution (about 0.2 mm for an exact copy, which includes ~0.2 mm of mesh-sampling
+  discretization). Open3D's own RMSE (`icp_inlier_rmse_mm`) reads ~1.5 mm for the
+  same case because of the source-selection margin, so do not use it for quality
+  verdicts.
 - **Face direction is a heuristic** (most protruding point on the mid-line). It was
   confirmed by eye on one bust (`results/m1_alignment.png`). Other scans, or heads
   with large hair/hats/beards, are untested.

@@ -105,3 +105,14 @@ def test_face_direction_matches_config(target):
     assert direction == config.FACE_AXIS
     ranked = sorted(scores.values(), reverse=True)
     assert ranked[0] > 2 * ranked[1], "nose-tip test should win by a clear margin"
+
+
+def test_reported_rmse_reflects_true_alignment_quality(target):
+    """An exact copy, moved and re-aligned, must report a small residual (well below
+    config.QUALITY's 1.0 mm warn level). Open3D's own inlier RMSE is ~1.5 mm here
+    because of the region margin, which is why we recompute it."""
+    T = make_transform((8, -6, 5), (6, 4, -7))
+    result = icp_align(moved_copy(target, T), target)
+    assert result.rmse_mm < 0.5
+    assert result.rmse_mm < config.QUALITY["max_alignment_rmse_mm_warn"]
+    assert result.fitness > 0.99

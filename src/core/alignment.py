@@ -38,8 +38,11 @@ AXES = "xyz"
 @dataclass
 class AlignmentResult:
     transform: np.ndarray    # 4x4, maps source coordinates onto target coordinates
-    rmse_mm: float           # inlier RMSE of the final ICP on the stable regions
-    fitness: float           # fraction of source stable points with a match
+    rmse_mm: float           # alignment residual: RMS distance of the source's stable-region
+                             # vertices to the nearest target stable-region vertex, full
+                             # resolution. This is the number the quality check should use.
+    fitness: float           # share of those vertices within max_correspondence_distance
+    icp_inlier_rmse_mm: float  # Open3D's own RMSE; inflated (see icp_align), diagnostic only
     n_source_points: int
     n_target_points: int
 
@@ -173,10 +176,25 @@ def icp_align(source_mesh, target_mesh, profile=None, icp_cfg=None):
                 max_iteration=cfg["max_iterations"]))
         T = np.asarray(result.transformation)
 
+    # Quality numbers. Open3D's inlier_rmse/fitness are computed on the margin-grown,
+    # voxel-downsampled source set: points near a region edge can only match the edge
+    # of the target region (up to max_correspondence_distance away), so an EXACT copy
+    # scores ~1.5 mm and fitness ~0.6. That would trip the quality thresholds in
+    # config.QUALITY for perfect alignments. So we re-measure with zero margin and all
+    # vertices: source vertices inside the stable boxes vs target stable vertices.
+    # (Nearest-vertex distance still includes ~0.2 mm of mesh-sampling discretization.)
+    from scipy.spatial import cKDTree
+    moved = sv @ T[:3, :3].T + T[:3, 3]
+    exact = points_in_boxes(moved, boxes)
+    if exact.sum() < cfg["min_region_points"]:
+        raise ValueError("Too few source points inside the stable regions after ICP")
+    d = cKDTree(tv[t_mask]).query(moved[exact])[0]
+
     return AlignmentResult(
         transform=T,
-        rmse_mm=float(result.inlier_rmse),
-        fitness=float(result.fitness),
+        rmse_mm=float(np.sqrt((d ** 2).mean())),
+        fitness=float((d <= cfg["max_correspondence_distance"]).mean()),
+        icp_inlier_rmse_mm=float(result.inlier_rmse),
         n_source_points=len(source_pc.points),
         n_target_points=len(target_pc.points),
     )
