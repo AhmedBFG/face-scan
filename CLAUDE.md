@@ -104,3 +104,8 @@ truth for measurement.
   why). Ask before downloading any model file.
 - Ask before running anything long or GPU-heavy.
 - Never delete files. Move them or ask.
+
+## Python
+Always run Python through the project venv: `face3d\Scripts\python.exe`
+(for example `face3d\Scripts\python.exe -m pytest`). Never use the system Python
+and never install packages outside this venv.
