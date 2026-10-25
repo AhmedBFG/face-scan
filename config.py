@@ -24,6 +24,18 @@ DEFAULT_MESH = DATA_DIR / "head_mm.ply"
 UNITS = "mm"
 TARGET_TRIANGLES = 100_000      # decimate big scans to about 1 mm spacing
 UP_AXIS = "y"                   # Y is up in the working mesh; TUNE per scan source
+# Direction the face looks, as sign + axis. Detected from geometry by
+# src/core/orientation.py (nose-tip test); confirm in the viewer, then keep here.
+FACE_AXIS = "+z"
+# Multiplier applied when a mesh is loaded. 1.0 = trust the file as millimeters.
+# ESTIMATE, NOT A MEASUREMENT. The raw head in head_mm.ply is ~81 wide, ~100 deep
+# and ~77 from nose tip to top; typical adult values are ~150, ~190 and ~160 mm,
+# i.e. factors of 1.85, 1.9 and 2.1. 1.9 is the middle of those. Replace it by a
+# measured value (e.g. inter-ocular distance, ~60-65 mm in adults) as soon as
+# possible, and do not rescale anywhere else. Absolute mm values in results are
+# only as good as this number; relative comparisons between scans are unaffected.
+# (Raw-file numbers quoted in comments below are BEFORE this factor.)
+MESH_SCALE = 1.9
 
 # --------------------------------------------------------------------------
 # Alignment (ICP)
@@ -34,6 +46,10 @@ ICP = {
     "max_iterations": 100,
     "rotation_tolerance_deg": 0.5,      # test pass criterion for known-transform test
     "translation_tolerance_mm": 0.5,    # test pass criterion for known-transform test
+    "region_margin_mm": 10.0,           # slack when picking source points inside a stable
+                                        # region after coarse alignment (pose still off)
+    "refine_rounds": 2,                 # re-pick source region points with the refined pose
+    "min_region_points": 200,           # fewer points than this: refuse to align
 }
 
 # --------------------------------------------------------------------------
@@ -62,10 +78,20 @@ SYNTHETIC = {
 # These are placeholders: TUNE after looking at the mesh in the viewer.
 PROFILES = {
     "face": {
+        # The scan is a bust (head + neck + shoulders). Fractions below are of the
+        # CRANIUM box, so first drop everything below this fraction of the full
+        # height along the up axis. In head_mm.ply the jaw/neck narrows to its
+        # minimum at raw y~14 (fraction 0.59); cropping there removes neck and
+        # shoulders, which would otherwise widen the box to +-58 instead of +-41.
+        "head_crop": {"axis": "y", "min_fraction": 0.59},
         "stable_regions": {
-            "forehead": ((0.25, 0.75), (0.70, 0.90), (0.40, 1.00)),
-            "left_ear_area": ((0.00, 0.12), (0.40, 0.65), (0.10, 0.50)),
-            "right_ear_area": ((0.88, 1.00), (0.40, 0.65), (0.10, 0.50)),
+            # Tuned on head_mm.ply (raw cranium box: x +-41, y 14..106, z -42..58).
+            # Forehead: raw y 72-95, z -9..58. Ear level: the head is widest at raw
+            # y 25-55, z -18..12. The side patches face sideways, so they pin down
+            # the x-translation that the forehead alone cannot.
+            "forehead": ((0.25, 0.75), (0.65, 0.90), (0.40, 1.00)),
+            "left_ear_area": ((0.00, 0.12), (0.12, 0.45), (0.25, 0.55)),
+            "right_ear_area": ((0.88, 1.00), (0.12, 0.45), (0.25, 0.55)),
         },
         "landmark_metrics": [
             "mouth_width",
