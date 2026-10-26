@@ -30,6 +30,7 @@ import config
 from src.core.alignment import icp_align
 from src.core.distance import distance_colors, signed_distance
 from src.metrics.surface_stats import distance_stats
+from src.viewer import plotting as P
 from src.viewer.runs import cheek_points, load_target, out_dir_for, scale_of, update_summary
 
 BUMP_MM, DENT_MM = +3.0, -2.0
@@ -81,33 +82,91 @@ def run(mesh_arg=None, out_dir=None):
     far = (d_neg > 2 * radius) & (d_pos > 2 * radius)
     background_mean_abs = float(np.nanmean(np.abs(sd[far])))
 
-    fig, ax = plt.subplots(1, 4, figsize=(18, 5.5), gridspec_kw={"width_ratios": [1, 1, 1, 1.1]})
-    # Painter's order: draw the points farthest from the viewer first. With Y up and
-    # the face along +Z, +X is the subject's left, so a camera at +X sees the left side.
-    views = [("Seen from +x (subject's left side)", 2, 1, 0, +1),
-             ("Seen from +z (front)", 0, 1, 2, +1),
-             ("Seen from -x (subject's right side)", 2, 1, 0, -1)]
-    for a, (title, xi, yi, depth_axis, sgn) in zip(ax[:3], views):
-        order = np.argsort(sgn * p[:, depth_axis])
-        xx = p[order, xi] * (-1 if sgn < 0 and xi == 2 else 1)
-        a.scatter(xx, p[order, yi], s=1.5, c=colors[order])
-        a.set_title(title); a.set_aspect("equal"); a.set_xlabel("mm"); a.set_ylabel("mm")
+    scale = scale_of(path)
+    n_valid = int(res.valid.sum())
+    share_out, share_in = stats["frac_outward"], stats["frac_inward"]
+    share_same = 1.0 - share_out - share_in
 
-    ax[3].hist(res.signed_mm[res.valid], bins=80, color="gray")
-    ax[3].set_yscale("log"); ax[3].set_xlabel("signed distance (mm)"); ax[3].set_ylabel("vertices")
-    ax[3].set_title("Distribution (log scale)\n"
-                    f"mean |d| {stats['mean_abs_mm']:.2f} mm, p95 {stats['p95_abs_mm']:.2f} mm\n"
-                    f"max out {stats['max_outward_mm']:.2f} / in {stats['max_inward_mm']:.2f} mm")
+    fig = plt.figure(figsize=(16, 11.8))
+    outer = fig.add_gridspec(2, 1, left=0.02, right=0.985, top=0.855, bottom=0.075,
+                             hspace=0.16, height_ratios=[1.3, 1])
+    # last column stays empty: room for the colour bar's tick labels and caption
+    top = outer[0].subgridspec(1, 5, width_ratios=[1, 1, 1, 0.06, 0.25], wspace=0.05)
+    bottom = outer[1].subgridspec(1, 3, wspace=0.05)
+    axR, axF, axL = (fig.add_subplot(top[0, i]) for i in range(3))
+    cax = fig.add_subplot(top[0, 3])
+    axKey, axShare, axRead = (fig.add_subplot(bottom[0, i]) for i in range(3))
+
+    P.figure_header(fig, "Step 2: where did the face change?",
+                    "Each dot is a point on the second scan. Its colour shows how far that point has moved "
+                    "compared with the first scan: red = bulged outward, blue = sank inward.")
+
+    red, blue = "#b2182b", "#2166ac"
+    both = np.vstack([p, v])
+    # (view, title, callouts: list of (target point, text, color, text position, ha))
+    # Short on purpose: in the front view the two callouts sit side by side.
+    bump_txt = f"Added: {BUMP_MM:+g} mm\nFound: {bump_measured:+.1f} mm"
+    dent_txt = f"Added: {DENT_MM:+g} mm\nFound: {dent_measured:+.1f} mm"
+    panels = [
+        (axR, "right", "Seen from the subject's right side",
+         [(neg_x, bump_txt, red, (0.5, 0.99), "center")]),
+        (axF, "front", "Seen from the front",
+         [(neg_x, bump_txt, red, (0.01, 0.99), "left"),
+          (pos_x, dent_txt, blue, (0.99, 0.99), "right")]),
+        (axL, "left", "Seen from the subject's left side",
+         [(pos_x, dent_txt, blue, (0.5, 0.99), "center")]),
+    ]
+    for ax, view, title, calls in panels:
+        P.draw_points(ax, p, view, colors=colors, s=1.6)
+        P.frame_view(ax, both, view, headroom=0.3)
+        P.panel_title(ax, "", title)
+        for target, text, col, pos, ha in calls:
+            h, vv, _ = P.project(np.asarray([target]), view)
+            P.callout(ax, text, (h[0], vv[0]), pos, color=col, ha=ha)
 
     sm = plt.cm.ScalarMappable(norm=plt.Normalize(-sat, sat), cmap=config.HEATMAP["colormap"])
-    fig.colorbar(sm, ax=ax[:3], shrink=0.7, label=f"signed distance (mm), saturates at +-{sat:g}\n"
-                                                    "red = outward, blue = inward")
-    fig.suptitle(f"Milestone 2: signed-distance heatmap on a SIMULATED change | {path.name} | "
-                 f"{BUMP_MM:+g} mm bump on the -x cheek (subject's right), {DENT_MM:+g} mm dent on the +x "
-                 f"cheek (subject's left)\nmesh scale {scale_of(path)}; the faint pattern away from the "
-                 "changes is the alignment residual, not real change", fontsize=10, y=1.06)
+    cb = fig.colorbar(sm, cax=cax)
+    ticks = np.arange(-int(sat), int(sat) + 1)
+    cb.set_ticks(ticks)
+    cb.set_ticklabels([f"{t:+d}" if t else "0" for t in ticks])
+    cb.set_label(f"how far the surface moved (mm); stronger than {sat:g} mm shows as full colour",
+                 fontsize=9.5)
+    cax.text(0.5, 1.03, "bulged\nOUT", transform=cax.transAxes, ha="center", va="bottom",
+             fontsize=9.5, fontweight="bold", color=red)
+    cax.text(0.5, -0.03, "sank\nIN", transform=cax.transAxes, ha="center", va="top",
+             fontsize=9.5, fontweight="bold", color=blue)
+
+    P.text_panel(fig, axKey, "Did the program find what we added?", [
+        "This is a test on a computer model. A change was added on purpose, so the right "
+        "answer is known:",
+        (f"{BUMP_MM:+g} mm swelling on the subject's right cheek  ->  found {bump_measured:+.2f} mm",
+         dict(bold=True, color=red)),
+        (f"{DENT_MM:+g} mm dent on the subject's left cheek  ->  found {dent_measured:+.2f} mm",
+         dict(bold=True, color=blue)),
+        f"Everywhere else nothing was changed, and the program reports a typical error of only "
+        f"{background_mean_abs:.2f} mm there. Changes smaller than that cannot be trusted: "
+        "it is the 'noise floor' of the method.",
+    ])
+
+    P.stat_rows(fig, axShare, "How much of the face changed?", [
+        (blue, f"{share_in * 100:.1f}%", "of the points sank in by more than 1 mm"),
+        ("0.85", f"{share_same * 100:.1f}%", "stayed within 1 mm: no real change"),
+        (red, f"{share_out * 100:.1f}%", "bulged out by more than 1 mm"),
+    ], note=f"Largest change found: {stats['max_outward_mm']:.1f} mm outward, "
+            f"{stats['max_inward_mm']:.1f} mm inward.")
+
+    P.text_panel(fig, axRead, "How to read the colours", [
+        "Pale grey means no change. The deeper the red or blue, the bigger the change.",
+        f"The faint pink and blue tint away from the marked spots is a small leftover alignment "
+        f"error (typically {background_mean_abs:.2f} mm), not a real change.",
+        ("Limits: a simulated change on a computer model, not a patient. Distances are measured "
+         "to the nearest point of scan 1, which underestimates sideways movement."
+         + (f" Millimetre sizes rely on an estimated model scale (x{scale:g})." if scale != 1.0 else ""),
+         dict(color="0.35")),
+    ])
+    P.figure_footer(fig, f"Mesh: {path.name}   |   {n_valid:,} points compared")
     png = out / "m2_heatmap.png"
-    fig.savefig(png, dpi=130, bbox_inches="tight")
+    fig.savefig(png, dpi=130)
     plt.close(fig)
 
     summary = {

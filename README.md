@@ -109,11 +109,19 @@ their own folder `results/<mesh name>/` (`m1_alignment.png`, `m2_heatmap.png` an
 depends on what other folders contain. `--out-dir` picks another folder.
 
 ```powershell
-face3d\Scripts\python.exe -m src.viewer.alignment_figure dataemale_head_mm.ply
-face3d\Scripts\python.exe -m src.viewer.heatmap_figure   dataemale_head_mm.ply
+face3d\Scripts\python.exe -m src.viewer.alignment_figure data\emale_head_mm.ply
+face3d\Scripts\python.exe -m src.viewer.heatmap_figure   data\emale_head_mm.ply
 face3d\Scripts\python.exe -m src.viewer.compare_meshes                  # one table, all meshes
 face3d\Scripts\python.exe -m src.viewer.compare_meshes --csv results\comparison.csv
 ```
+
+The two figures are written for readers who know nothing about the project (they can
+be shown as they are): numbered steps, plain words instead of jargon, a scale bar
+instead of axis numbers, and a text box saying what you are looking at. The alignment
+figure shows start, parts used, result and the leftover gap; the heatmap figure
+labels the added and the found change directly on the face, shows the share of the
+surface that changed, and explains the colours. Drawing helpers shared by both are in
+`src/viewer/plotting.py`; change the wording there and in the two `run()` functions.
 
 The heatmap demo places its simulated +3 mm bump and -2 mm dent from the head's own
 proportions (not fixed millimeter offsets), so it works on heads of any size. All

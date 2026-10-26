@@ -28,6 +28,7 @@ from scipy.spatial.transform import Rotation
 import config
 from src.core.alignment import icp_align, region_boxes, points_in_boxes, transform_error
 from src.core.orientation import find_nose_tip
+from src.viewer import plotting as P
 from src.viewer.runs import load_target, out_dir_for, scale_of, update_summary
 
 PROFILE = config.PROFILES[config.ACTIVE_PROFILE]
@@ -61,26 +62,90 @@ def run(mesh_arg=None, out_dir=None):
     boxes = region_boxes(v, PROFILE)
     counts = {n: int(points_in_boxes(v, {n: b}).sum()) for n, b in boxes.items()}
     direction, nose, _ = find_nose_tip(v, config.UP_AXIS)
-    colors = {"forehead": "tab:red", "right_ear_area": "tab:green", "left_ear_area": "tab:blue"}
+    in_regions = points_in_boxes(v, boxes)
 
-    fig, ax = plt.subplots(1, 3, figsize=(15, 5.5))
-    for a, (title, xi, yi) in zip(ax[:2], [("Side view (z horizontal, y up)", 2, 1),
-                                           ("Front view (x horizontal, y up)", 0, 1)]):
-        a.scatter(v[::4, xi], v[::4, yi], s=1, c="lightgray")
-        for name, (lo, hi) in boxes.items():
-            m = points_in_boxes(v, {name: (lo, hi)})
-            a.scatter(v[m, xi][::2], v[m, yi][::2], s=2, c=colors.get(name, "k"), label=name)
-        a.scatter(*nose[[xi, yi]], s=60, marker="*", c="gold", edgecolors="k", label="nose tip candidate")
-        a.set_title(title); a.set_aspect("equal"); a.set_xlabel("mm"); a.set_ylabel("mm")
-    ax[0].legend(loc="lower left", fontsize=7)
+    applied_deg = float(np.degrees(Rotation.from_euler("xyz", EULER_DEG, degrees=True).magnitude()))
+    applied_mm = float(np.linalg.norm(SHIFT_MM))
+    scale = scale_of(path)
 
-    sc = ax[2].scatter(v[::2, 2], v[::2, 1], s=2, c=dists[::2], cmap="viridis", vmin=0, vmax=1.0)
-    ax[2].set_aspect("equal"); ax[2].set_title(
-        f"Distance after ICP (mm)\nrot err {angle:.2f} deg, pt err {dist:.2f} mm")
-    fig.colorbar(sc, ax=ax[2], shrink=0.7)
-    fig.suptitle(f"Milestone 1: stable-region ICP | {path.name} | face direction {direction} | "
-                 f"mesh scale {scale_of(path)}")
-    fig.tight_layout()
+    before = np.asarray(source.vertices)          # the moved copy, not yet lined up
+    after = np.asarray(aligned.vertices)
+    both = np.vstack([v, before])                 # one common frame for the three top panels
+    view = "left"
+
+    fig = plt.figure(figsize=(16, 11.8))
+    gs = fig.add_gridspec(2, 3, left=0.02, right=0.985, top=0.855, bottom=0.075,
+                          hspace=0.2, wspace=0.05, height_ratios=[1.15, 1])
+    axA, axB, axC = (fig.add_subplot(gs[0, i]) for i in range(3))
+    axD, axE, axF = (fig.add_subplot(gs[1, i]) for i in range(3))
+    P.figure_header(fig, "Step 1: lining up two scans of the same head",
+                    "Before two scans can be compared, they must sit in exactly the same position - "
+                    "otherwise a small shift would look like a change in the face.")
+
+    # 1: start
+    P.draw_points(axA, v, view, color=P.GRAY)
+    P.draw_points(axA, before, view, color=P.ORANGE, alpha=0.85)
+    P.frame_view(axA, both, view)
+    P.panel_title(axA, "1", "Start: the same head scanned twice, but scan 2 is turned and shifted")
+    P.legend(axA, [(P.GRAY, "scan 1 (the reference)"), (P.ORANGE, "scan 2 (turned and shifted)")])
+
+    # 2: what is used
+    P.draw_points(axB, v, view, color=P.GRAY)
+    P.draw_points(axB, v[in_regions], view, color=P.TEAL, s=2.2, zorder=3)
+    P.frame_view(axB, both, view)
+    P.panel_title(axB, "2", "The program lines up only on parts that should not change")
+    h, vv, _ = P.project(v, view)
+    names = list(boxes)
+    fore = points_in_boxes(v, {"forehead": boxes["forehead"]})
+    ear = points_in_boxes(v, {names[1]: boxes[names[1]]}) if len(names) > 1 else None
+    # Short texts: the axes shrink to the head's width (equal aspect), so two callouts
+    # side by side must each take well under half of it.
+    P.callout(axB, "top and front\nof the skull", (h[fore].mean(), vv[fore].mean()),
+              (0.99, 0.99), color=P.TEAL, ha="right")
+    if ear is not None and ear.any():
+        P.callout(axB, "by the ear\n(both sides)",
+                  (h[ear].mean(), vv[ear].mean()), (0.01, 0.99), color=P.TEAL, ha="left")
+
+    # 3: result
+    P.draw_points(axC, v, view, color=P.GRAY)
+    P.draw_points(axC, after, view, color=P.ORANGE, s=0.9, alpha=0.7)
+    P.frame_view(axC, both, view)
+    P.panel_title(axC, "3", "Result: the two scans now sit on top of each other")
+    P.legend(axC, [(P.GRAY, "scan 1 (the reference)"), (P.ORANGE, "scan 2, after lining up")])
+
+    # 4: leftover gap map
+    gap_max = 1.0
+    cmap = plt.cm.YlOrRd
+    P.draw_points(axD, after, view, colors=cmap(np.clip(dists / gap_max, 0, 1)))
+    P.frame_view(axD, v, view)
+    P.panel_title(axD, "4", "How big is the gap that is left, at each point?")
+    sm = plt.cm.ScalarMappable(norm=plt.Normalize(0, gap_max), cmap=cmap)
+    cb = fig.colorbar(sm, ax=axD, orientation="horizontal", fraction=0.045, pad=0.02, shrink=0.7)
+    cb.set_label("gap in mm (pale = perfect match, red = 1 mm or more)", fontsize=9.5)
+
+    # text boxes
+    P.text_panel(fig, axE, "What you are looking at", [
+        "A face scan is a 3D shape made of thousands of points. To see whether a face changed "
+        "between two visits, the two scans first have to be laid exactly on top of each other, "
+        "like two tracings on a light table.",
+        f"To test this, scan 2 here is the very same head, artificially turned by about "
+        f"{applied_deg:.0f} degrees and moved about {applied_mm:.0f} mm. The program has to find "
+        "its own way back.",
+        "It uses only the green parts in step 2: they hardly change when someone gains weight or "
+        "swells. If it used the cheeks, the change we want to find would be hidden by the lining up.",
+    ])
+    P.text_panel(fig, axF, "The result in numbers", [
+        (f"Lined up to within {dist:.2f} mm on average (a sheet of paper is about 0.1 mm thick).",
+         dict(bold=True, color=P.TEAL)),
+        f"Leftover turn: {angle:.2f} degrees, down from {applied_deg:.0f} degrees at the start.",
+        "The gap grows toward the shoulders: a tiny leftover turn matters more the farther you "
+        "are from the green parts (panel 4).",
+        ("Limits: this tests a computer model moved against itself. Real scans also differ in "
+         "noise, expression and hair, so real accuracy will be lower."
+         + (f" Millimetre sizes rely on an estimated model scale (x{scale:g})." if scale != 1.0 else ""),
+         dict(color="0.35")),
+    ])
+    P.figure_footer(fig, f"Mesh: {path.name}   |   facing direction found by the program: {direction}")
     png = out / "m1_alignment.png"
     fig.savefig(png, dpi=130)
     plt.close(fig)
