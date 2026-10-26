@@ -54,5 +54,97 @@ def detect_face_direction(vertices, up_axis="y", neighbourhood_mm=30.0):
             scores[name] = float(protrusion * (1.0 - off_midline))
             points[name] = p
 
-    best = max(scores, key=scores.get)
+    # Pick the AXIS first, then the sign. Ears (and shoulders) come as left/right pairs
+    # with similar scores, so +x and -x nearly cancel; the nose has no twin at the back
+    # of the head, so its axis shows a large difference between + and -.
+    asym = {AXES[a]: abs(scores["+" + AXES[a]] - scores["-" + AXES[a]]) for a in horizontal}
+    axis = max(asym, key=asym.get)
+    best = ("+" if scores["+" + axis] >= scores["-" + axis] else "-") + axis
     return best, points[best], scores
+
+
+def face_confidence(scores):
+    """How clearly one horizontal axis is the facing axis: the asymmetry |s+ - s-| of the
+    best axis divided by that of the other one. Near 1 = could be either (uncertain)."""
+    axes = {k[1] for k in scores}
+    asym = sorted((abs(scores["+" + a] - scores["-" + a]) for a in axes), reverse=True)
+    return float(asym[0] / max(asym[1], 1e-9))
+
+
+def _cross_section_area(points, horizontal):
+    """Rough area of a slice: product of the (1%..99%) extents along the two
+    horizontal axes. Percentiles instead of min/max so a stray vertex or an ear tip
+    does not decide the result."""
+    lo, hi = np.percentile(points[:, horizontal], [1, 99], axis=0)
+    return float(np.prod(hi - lo))
+
+
+def detect_up(vertices, search=(0.25, 0.70)):
+    """Guess the up axis and its sign for a head-and-shoulders scan.
+
+    Axis: the longest bounding-box extent. A bust is taller than it is wide or deep;
+    this fails for a bare head without neck (depth can win), so callers must allow
+    an override.
+    Sign: try both. For each, find the neck (narrowest slice in the middle of the
+    height) and compare the largest slice below it with the largest slice above it.
+    With the right sign the shoulders (below) are bigger than the head (above). Just
+    comparing the two ends of the mesh does not work: a bust that tapers off at the
+    bottom (like head_mm.ply) has a smaller bottom cross-section than the head.
+    Returns (axis_letter_with_sign, confidence) like ("+z", 2.9); confidence is the
+    ratio between the winning and the losing sign's shoulder/head ratio (near 1 =
+    unreliable).
+    """
+    v = np.asarray(vertices, dtype=float)
+    a = int(np.argmax(np.ptp(v, axis=0)))
+    horizontal = [h for h in range(3) if h != a]
+    score = {}
+    for sign in (+1, -1):
+        w = v.copy()
+        w[:, a] *= sign
+        neck = find_neck_height(w, AXES[a], search=search)
+        score[sign] = (_max_slice_area(w[w[:, a] < neck], a, horizontal)
+                       / max(_max_slice_area(w[w[:, a] >= neck], a, horizontal), 1e-9))
+    best = +1 if score[+1] >= score[-1] else -1
+    return ("+" if best > 0 else "-") + AXES[a], score[best] / max(score[-best], 1e-9)
+
+
+def _max_slice_area(points, axis, horizontal, n_bins=20):
+    """Largest cross-section area among n_bins slices along `axis` (slices with
+    fewer than 30 vertices are skipped as unreliable)."""
+    if len(points) < 30:
+        return 0.0
+    edges = np.linspace(points[:, axis].min(), points[:, axis].max(), n_bins + 1)
+    best = 0.0
+    for e0, e1 in zip(edges[:-1], edges[1:]):
+        s = points[(points[:, axis] >= e0) & (points[:, axis] <= e1)]
+        if len(s) >= 30:
+            best = max(best, _cross_section_area(s, horizontal))
+    return best
+
+
+def find_neck_height(vertices, up_axis, search=(0.25, 0.70), n_bins=40):
+    """Height (coordinate along up_axis) of the neck: the narrowest slice between
+    the shoulders and the head.
+
+    Slices the mesh along the up axis and takes the minimum of the smoothed
+    cross-section area inside the search window (fractions of the total height, so
+    the shoulders at the bottom and the top of the head are excluded). Everything
+    above this height is "the head", which is what the nose test and the stable
+    regions refer to. Needs up_axis to point up already.
+    """
+    v = np.asarray(vertices, dtype=float)
+    a = AXES.index(up_axis)
+    horizontal = [h for h in range(3) if h != a]
+    lo, hi = v[:, a].min(), v[:, a].max()
+    edges = np.linspace(lo + search[0] * (hi - lo), lo + search[1] * (hi - lo), n_bins + 1)
+    areas, centres = [], []
+    for e0, e1 in zip(edges[:-1], edges[1:]):
+        s = v[(v[:, a] >= e0) & (v[:, a] < e1)]
+        if len(s) >= 30:
+            areas.append(_cross_section_area(s, horizontal))
+            centres.append(0.5 * (e0 + e1))
+    if len(areas) < 5:
+        raise ValueError("Not enough vertices to locate the neck")
+    smooth = np.convolve(areas, np.ones(3) / 3, mode="same")
+    smooth[0], smooth[-1] = np.inf, np.inf     # ignore the window edges (convolution artefact)
+    return float(centres[int(np.argmin(smooth))])

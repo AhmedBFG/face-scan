@@ -27,7 +27,10 @@ UP_AXIS = "y"                   # Y is up in the working mesh; TUNE per scan sou
 # Direction the face looks, as sign + axis. Detected from geometry by
 # src/core/orientation.py (nose-tip test); confirm in the viewer, then keep here.
 FACE_AXIS = "+z"
-# Multiplier applied when a mesh is loaded. 1.0 = trust the file as millimeters.
+# Multiplier applied when a mesh is loaded, looked up BY FILE NAME; files not listed
+# get 1.0 (= trust the file as millimeters). Meshes made by src/core/prepare_mesh.py
+# are already converted to real mm and must not be listed here.
+# head_mm.ply is the one legacy file that needs a factor:
 # ESTIMATE, NOT A MEASUREMENT. The raw head in head_mm.ply is ~81 wide, ~100 deep
 # and ~77 from nose tip to top; typical adult values are ~150, ~190 and ~160 mm,
 # i.e. factors of 1.85, 1.9 and 2.1. 1.9 is the middle of those. Replace it by a
@@ -35,7 +38,16 @@ FACE_AXIS = "+z"
 # possible, and do not rescale anywhere else. Absolute mm values in results are
 # only as good as this number; relative comparisons between scans are unaffected.
 # (Raw-file numbers quoted in comments below are BEFORE this factor.)
-MESH_SCALE = 1.9
+MESH_SCALES = {"head_mm.ply": 1.9}
+MESH_SCALE = MESH_SCALES.get(DEFAULT_MESH.name, 1.0)   # factor of the default mesh (for titles)
+
+# Mesh preparation tool (src/core/prepare_mesh.py)
+PREPARE = {
+    "keep_largest_component_only": True,  # drop eyeballs, teeth, stray pieces
+    "neck_search_fraction": (0.25, 0.70),  # where along the height to look for the neck
+    "min_orientation_margin": 2.0,        # face-axis confidence below this -> warning (TUNE)
+    "typical_head_width_mm": (130.0, 190.0),   # sanity range after unit conversion (head incl. ears)
+}
 
 # --------------------------------------------------------------------------
 # Alignment (ICP)
@@ -70,7 +82,7 @@ HEATMAP = {
 # --------------------------------------------------------------------------
 SYNTHETIC = {
     "bump_heights_mm": [1.0, 2.0, 3.0, 5.0],
-    "bump_radius_mm": 15.0,   # TUNE
+    "bump_radius_mm": 20.0,   # TUNE
     "random_seed": 42,
     "noise_repeats": 5,       # no-change repeats used to estimate the noise floor
 }
@@ -88,7 +100,11 @@ PROFILES = {
         # height along the up axis. In head_mm.ply the jaw/neck narrows to its
         # minimum at raw y~14 (fraction 0.59); cropping there removes neck and
         # shoulders, which would otherwise widen the box to +-58 instead of +-41.
-        "head_crop": {"axis": "y", "min_fraction": 0.59},
+        # method "neck": find the neck automatically per mesh (narrowest slice, see
+        # orientation.find_neck_height) so differently framed busts work; on
+        # head_mm.ply it gives 0.593, the value tuned by hand. method "fixed" (or a
+        # failed neck search) uses min_fraction.
+        "head_crop": {"axis": "y", "method": "neck", "min_fraction": 0.59},
         "stable_regions": {
             # Tuned on head_mm.ply (raw cranium box: x +-41, y 14..106, z -42..58).
             # Forehead: raw y 72-95, z -9..58. Ear level: the head is widest at raw

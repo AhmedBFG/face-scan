@@ -6,6 +6,8 @@ tests and later modules (quality checker, report) can reuse them.
 All lengths are millimeters.
 """
 
+from pathlib import Path
+
 import numpy as np
 import open3d as o3d
 
@@ -13,13 +15,14 @@ import config
 
 
 def load_mesh(path=None, scale=None):
-    """Read a mesh and apply the global scale factor from config.
+    """Read a mesh and apply the per-file scale factor from config.MESH_SCALES.
 
-    `scale` multiplies all coordinates. It is the single place where unit problems
-    are corrected, so no other module ever rescales a mesh.
+    `scale` multiplies all coordinates; files not listed in config.MESH_SCALES
+    (including everything made by prepare_mesh.py) get 1.0. It is the single place
+    where unit problems are corrected, so no other module ever rescales a mesh.
     """
     path = config.DEFAULT_MESH if path is None else path
-    scale = config.MESH_SCALE if scale is None else scale
+    scale = config.MESH_SCALES.get(Path(path).name, 1.0) if scale is None else scale
     mesh = o3d.io.read_triangle_mesh(str(path))
     if len(mesh.vertices) == 0:
         raise ValueError(f"Could not read any vertices from {path}")

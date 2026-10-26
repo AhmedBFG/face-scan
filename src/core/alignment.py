@@ -31,6 +31,7 @@ import numpy as np
 import open3d as o3d
 
 import config
+from src.core.orientation import find_neck_height
 
 AXES = "xyz"
 
@@ -59,8 +60,13 @@ def head_box(vertices, crop, up_axis=None):
     """
     a = AXES.index(crop["axis"])
     lo, hi = vertices[:, a].min(), vertices[:, a].max()
-    keep = vertices[:, a] >= lo + crop["min_fraction"] * (hi - lo)
-    head = vertices[keep]
+    cut = lo + crop["min_fraction"] * (hi - lo)
+    if crop.get("method") == "neck":
+        try:
+            cut = find_neck_height(vertices, crop["axis"], search=config.PREPARE["neck_search_fraction"])
+        except ValueError:
+            pass  # too few vertices to find a neck: fall back to the fixed fraction
+    head = vertices[vertices[:, a] >= cut]
     return head.min(axis=0), head.max(axis=0)
 
 
