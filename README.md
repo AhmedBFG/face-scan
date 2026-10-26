@@ -71,6 +71,23 @@ far vertices invalid), uniform +-2 mm shell on the head, and a +-3 mm cheek bump
 pushed through move -> align -> distance (recovered within 0.8 mm, correct sign).
 In the demo figure (simulated change) a 3 mm bump reads 2.9 mm, a 2 mm dent reads 2.1 mm.
 
+## Mesh viewer
+
+Quick interactive look at a mesh (`src/viewer/view_mesh.py`, Open3D window; not the
+final demo viewer of milestone 6).
+
+```powershell
+face3d\Scripts\python.exe -m src.viewer.view_mesh                       # data/head_mm.ply
+face3d\Scripts\python.exe -m src.viewer.view_mesh --regions --nose      # with overlays
+face3d\Scripts\python.exe -m src.viewer.view_mesh path\to\other.ply
+```
+
+Mouse: left-drag rotate, wheel zoom, ctrl+left-drag pan; `Q`/`Esc` closes. Axes are
+always drawn (X red, Y green, Z blue). `--regions` colors the stable regions (red =
+forehead box, green = right ear area, blue = left ear area); `--nose` marks the
+detected nose tip and prints the detected face direction. `MESH_SCALE` from
+`config.py` is applied on load. Do not run it together with GPU-heavy jobs.
+
 ## Known limits (for the report)
 
 - **Distance is to the NEAREST surface point**, not along a fixed direction. It
