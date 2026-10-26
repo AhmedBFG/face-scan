@@ -30,7 +30,7 @@ Run the tests and the figure from the repo root:
 
 ```powershell
 face3d\Scripts\python.exe -m pytest
-face3d\Scripts\python.exe -m src.viewer.alignment_figure   # writes results/m1_alignment.png
+face3d\Scripts\python.exe -m src.viewer.alignment_figure [mesh]   # results/<mesh name>/m1_alignment.png
 ```
 
 Tests recover known rotations (up to 15 degrees) and shifts (up to 15 mm) within
@@ -54,7 +54,7 @@ scans are open.
 
 ```powershell
 face3d\Scripts\python.exe -m pytest
-face3d\Scripts\python.exe -m src.viewer.heatmap_figure   # writes results/m2_heatmap.png
+face3d\Scripts\python.exe -m src.viewer.heatmap_figure [mesh]   # results/<mesh name>/m2_heatmap.png
 ```
 
 Typical use (aligned = later scan after `icp_align`):
@@ -100,6 +100,25 @@ pieces) is prepared correctly: ICP recovers known motions on it to 0.05 degrees 
 
 New meshes get a scale of 1.0 automatically. Only files listed in `MESH_SCALES` in
 `config.py` (currently the legacy `head_mm.ply`) are rescaled on load.
+
+## Running the figures on other meshes and comparing them
+
+Both figure scripts take any prepared mesh (default: `data/head_mm.ply`) and write to
+their own folder `results/<mesh name>/` (`m1_alignment.png`, `m2_heatmap.png` and
+`summary.json` with the numbers), so meshes never overwrite each other and nothing
+depends on what other folders contain. `--out-dir` picks another folder.
+
+```powershell
+face3d\Scripts\python.exe -m src.viewer.alignment_figure dataemale_head_mm.ply
+face3d\Scripts\python.exe -m src.viewer.heatmap_figure   dataemale_head_mm.ply
+face3d\Scripts\python.exe -m src.viewer.compare_meshes                  # one table, all meshes
+face3d\Scripts\python.exe -m src.viewer.compare_meshes --csv results\comparison.csv
+```
+
+The heatmap demo places its simulated +3 mm bump and -2 mm dent from the head's own
+proportions (not fixed millimeter offsets), so it works on heads of any size. All
+numbers in the comparison come from simulated changes on each mesh itself: they show
+how the pipeline behaves on different meshes, not accuracy on real scans.
 
 ## Mesh viewer
 

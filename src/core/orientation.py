@@ -148,3 +148,16 @@ def find_neck_height(vertices, up_axis, search=(0.25, 0.70), n_bins=40):
     smooth = np.convolve(areas, np.ones(3) / 3, mode="same")
     smooth[0], smooth[-1] = np.inf, np.inf     # ignore the window edges (convolution artefact)
     return float(centres[int(np.argmin(smooth))])
+
+
+def find_nose_tip(vertices, up_axis="y", search=(0.25, 0.70)):
+    """Nose-tip test on the HEAD only (everything above the neck).
+
+    Running the test on a whole bust can pick the back of the shoulders instead of
+    the nose (it happened on female_head), so the part below the neck is dropped
+    first. Returns (direction, nose_point, scores) like detect_face_direction.
+    """
+    v = np.asarray(vertices, dtype=float)
+    a = AXES.index(up_axis)
+    head = v[v[:, a] >= find_neck_height(v, up_axis, search=search)]
+    return detect_face_direction(head, up_axis)

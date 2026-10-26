@@ -24,7 +24,7 @@ import open3d as o3d
 import config
 from src.core.alignment import region_boxes, points_in_boxes
 from src.core.mesh_io import clean_mesh, load_mesh, mesh_stats
-from src.core.orientation import detect_face_direction
+from src.core.orientation import find_nose_tip
 
 REGION_COLORS = {
     "forehead": (0.85, 0.15, 0.15),
@@ -61,7 +61,7 @@ def main():
     geoms.append(o3d.geometry.TriangleMesh.create_coordinate_frame(size=60.0))
 
     if args.nose:
-        direction, nose, scores = detect_face_direction(v, config.UP_AXIS)
+        direction, nose, scores = find_nose_tip(v, config.UP_AXIS)
         print(f"face direction: {direction} (config says {config.FACE_AXIS}); nose tip {nose.round(1)}")
         ball = o3d.geometry.TriangleMesh.create_sphere(radius=3.0)
         ball.translate(nose)
