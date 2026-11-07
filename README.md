@@ -12,7 +12,7 @@ All code uses millimeters and the project venv (`face3d`, Python 3.11).
 |---|---|
 | 1. ICP alignment on stable regions | done (see below) |
 | 2. Signed-distance heatmap | done (see below) |
-| 3. Synthetic validation harness | todo |
+| 3. Synthetic validation harness | done (see below) |
 | 4-7. Landmarks, AI report, viewer, stretch | todo |
 
 ## Milestone 1: ICP alignment
@@ -109,19 +109,11 @@ their own folder `results/<mesh name>/` (`m1_alignment.png`, `m2_heatmap.png` an
 depends on what other folders contain. `--out-dir` picks another folder.
 
 ```powershell
-face3d\Scripts\python.exe -m src.viewer.alignment_figure data\emale_head_mm.ply
-face3d\Scripts\python.exe -m src.viewer.heatmap_figure   data\emale_head_mm.ply
+face3d\Scripts\python.exe -m src.viewer.alignment_figure data\female_head_mm.ply
+face3d\Scripts\python.exe -m src.viewer.heatmap_figure   data\female_head_mm.ply
 face3d\Scripts\python.exe -m src.viewer.compare_meshes                  # one table, all meshes
 face3d\Scripts\python.exe -m src.viewer.compare_meshes --csv results\comparison.csv
 ```
-
-The two figures are written for readers who know nothing about the project (they can
-be shown as they are): numbered steps, plain words instead of jargon, a scale bar
-instead of axis numbers, and a text box saying what you are looking at. The alignment
-figure shows start, parts used, result and the leftover gap; the heatmap figure
-labels the added and the found change directly on the face, shows the share of the
-surface that changed, and explains the colours. Drawing helpers shared by both are in
-`src/viewer/plotting.py`; change the wording there and in the two `run()` functions.
 
 The heatmap demo places its simulated +3 mm bump and -2 mm dent from the head's own
 proportions (not fixed millimeter offsets), so it works on heads of any size. All
@@ -144,6 +136,42 @@ always drawn (X red, Y green, Z blue). `--regions` colors the stable regions (re
 forehead box, green = right ear area, blue = left ear area); `--nose` marks the
 detected nose tip and prints the detected face direction. The per-file scale from
 `MESH_SCALES` in `config.py` is applied on load. Do not run it together with GPU-heavy jobs.
+
+## Milestone 3: synthetic validation harness
+
+What it does: answers "how small a change can the pipeline find, and how well?" with a known
+ground truth. Bumps of 1, 2, 3 and 5 mm are added to a mesh at four places (right cheek,
+left cheek, chin, forehead = an area used for alignment); each simulated scan gets
+random rigid motion and sensor noise, goes through the real alignment + signed distance,
+and is compared with the truth. A no-change case gives the **noise floor**.
+
+- `src/synthetic/bumps.py` smooth cosine bumps along the surface normals (any mesh)
+- `src/synthetic/sites.py` face-specific bump places, from head proportions and the face profile
+- `src/synthetic/harness.py` the experiment (generic: takes sites as input), measures size error,
+  location error, noise floor, detection
+- `src/viewer/validation_figure.py` plain-language figure + `m3_trials.csv` + summary
+- settings: `SYNTHETIC` in `config.py` (heights, radius, noise, repeats, smoothing)
+
+```powershell
+face3d\Scripts\python.exe -m pytest
+face3d\Scripts\python.exe -m src.viewer.validation_figure [mesh]          # about 10-20 s
+face3d\Scripts\python.exe -m src.viewer.validation_figure [mesh] --quick  # fast check
+face3d\Scripts\python.exe -m src.viewer.compare_meshes                    # all meshes in one table
+```
+
+How a bump is measured: the signed-distance field is averaged over the 30 nearest vertices;
+its strongest point on the head is the *found location*; the *found height* is a
+least-squares fit of the known bump shape at that location. The *noise floor* is the
+largest false change seen anywhere on the head in 5 scans of an unchanged head. A bump
+counts as *found* if its smoothed peak exceeds the noise floor, has the right sign and is
+within one bump radius of the truth.
+
+Results (0.3 mm simulated sensor noise, 12 scans per size, `results/<mesh>/`):
+
+| mesh | noise floor | 1 / 2 / 3 / 5 mm bumps read as | all found | typical position error |
+|---|---|---|---|---|
+| `head_mm.ply` | 0.44 mm | 0.97 / 1.88 / 2.88 / 4.81 mm | 12 of 12 at every size | 0.1 - 1.6 mm |
+| `female_head_mm.ply` | 0.54 mm | 1.04 / 2.02 / 2.91 / 4.78 mm | 12 of 12 at every size | 0.2 - 2.1 mm |
 
 ## Known limits (for the report)
 
@@ -196,3 +224,21 @@ detected nose tip and prints the detected face direction. The per-file scale fro
   differences, expression changes and hair, so real accuracy will be worse than the
   numbers above. The noise floor will be measured in milestone 3.
 - Only a face profile exists; no arm/leg support.
+- **Validation is optimistic.** Noise is independent Gaussian per vertex (0.3 mm, an
+  assumption: the capture hardware is undecided) and the motion is a rigid turn/shift;
+  real scanners add correlated noise, expression changes, hair and holes. The same mesh is
+  both reference and base of the later scan, so there is no re-sampling difference.
+  Real results will be worse; the 100% detection says the geometry works, not that
+  real 1 mm changes will be found.
+- **Smallest size tested is 1 mm**, only 2x above the noise floor (0.44-0.54 mm). Nothing
+  below 1 mm was tried, and 12 scans per size is a small sample. The noise floor is a
+  maximum over only 5 repeats, so it is itself uncertain.
+- **Strongly curved places read low** (chin on `female_head`: 85% of the true size; forehead
+  about 91-92%). Distance is measured to the nearest point, not along the bump direction.
+  On the forehead this is mixed with any pull of the change on the alignment (the forehead
+  is an alignment area); the test cannot separate the two.
+- **The evaluated area is the head plus a strip below the neck line** (`eval_below_neck_fraction`),
+  not the shoulders. Smoothing uses the 30 nearest vertices; a fixed radius gave a false noise
+  floor of ~1.2 mm on sparse parts of the mesh (extreme value of unaveraged noise).
+- **Bump places are chosen from proportions** and snapped to the surface; the chin finder
+  uses the mid-line profile and was checked by eye on two meshes only.

@@ -9,7 +9,7 @@ import pytest
 
 import config
 from src.core.mesh_io import clean_mesh, load_mesh
-from src.viewer import alignment_figure, compare_meshes, heatmap_figure, runs
+from src.viewer import alignment_figure, compare_meshes, heatmap_figure, runs, validation_figure
 
 
 @pytest.fixture(scope="module")
@@ -95,3 +95,16 @@ def test_compare_table_reads_all_mesh_folders(small_head, tmp_path, monkeypatch)
     assert names == sorted(names)                               # other_mm first, small_head second
     heat_col = [c[0] for c in compare_meshes.COLUMNS].index("bump 3.0 ->")
     assert rows[0][heat_col] is None and rows[1][heat_col] is not None
+
+
+def test_validation_figure_works_on_another_mesh(small_head, tmp_path):
+    """Milestone 3 script on a head that is not the default: files, summary, sane numbers."""
+    out = tmp_path / "val"
+    s = validation_figure.run(small_head, out, quick=True)
+    assert (out / "m3_validation.png").exists() and (out / "m3_trials.csv").exists()
+    summary = json.loads((out / "summary.json").read_text())
+    assert "validation" in summary and summary["mesh"]["file"] == "small_head_mm.ply"
+    assert 0.1 < s["noise_floor_mm"] < 1.0
+    assert s["per_height"]["5"]["found_mean_mm"] == pytest.approx(5.0, abs=1.3)
+    assert s["overall"]["n"] == len(config.SYNTHETIC["bump_heights_mm"]) * 4   # 4 sites, 1 trial each
+    assert len((out / "m3_trials.csv").read_text().splitlines()) == s["overall"]["n"] + 1

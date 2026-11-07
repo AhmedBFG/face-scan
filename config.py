@@ -85,6 +85,24 @@ SYNTHETIC = {
     "bump_radius_mm": 20.0,   # TUNE
     "random_seed": 42,
     "noise_repeats": 5,       # no-change repeats used to estimate the noise floor
+    # Everything below is a modelling assumption of the harness, not a measurement.
+    "sensor_noise_mm": 0.3,   # per-vertex Gaussian noise added to each simulated scan; real
+                              # scanner accuracy is unknown (hardware undecided). TUNE.
+    "trials_per_cell": 3,     # repeats per (site, height) with different random motion/noise
+    "max_rotation_deg": 10.0,  # random rigid motion applied before alignment
+    "max_shift_mm": 15.0,
+    # Before looking for the strongest change, every vertex of the signed-distance field
+    # is replaced by the mean over its k nearest vertices. A fixed radius does not work:
+    # on sparse parts of a mesh (back of the head on female_head) a radius holds 1-3
+    # vertices, noise is not averaged away, and the maximum over ~20k vertices then lands
+    # near 4 sigma. With k = 30 noise shrinks by sqrt(30) everywhere, while the
+    # averaging patch (radius ~6 mm on dense meshes) stays well below a bump. TUNE.
+    "smoothing_neighbours": 30,
+    # Where changes are looked for: the head plus a strip below the neck line (given as a
+    # fraction of the head height). On head_mm.ply the neck line sits at jaw level, so
+    # without the strip the chin would be outside the evaluated area. The shoulders stay out:
+    # they carry the lever-arm alignment error and are not part of a face study. TUNE.
+    "eval_below_neck_fraction": 0.3,
 }
 
 # --------------------------------------------------------------------------

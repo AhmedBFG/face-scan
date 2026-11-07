@@ -31,16 +31,12 @@ from src.core.alignment import icp_align
 from src.core.distance import distance_colors, signed_distance
 from src.metrics.surface_stats import distance_stats
 from src.viewer import plotting as P
-from src.viewer.runs import cheek_points, load_target, out_dir_for, scale_of, update_summary
+from src.synthetic.bumps import smooth_bump
+from src.synthetic.sites import cheek_points
+from src.viewer.runs import load_target, out_dir_for, scale_of, update_summary
 
 BUMP_MM, DENT_MM = +3.0, -2.0
 EULER_DEG, SHIFT_MM = (7, -5, 6), (6, -4, 5)
-
-
-def smooth_bump(vertices, centre, radius_mm, height_mm):
-    """Cosine bump: full height at the centre, smoothly 0 at radius_mm."""
-    d = np.linalg.norm(vertices - centre, axis=1)
-    return np.where(d < radius_mm, height_mm * 0.5 * (1 + np.cos(np.pi * d / radius_mm)), 0.0)
 
 
 def run(mesh_arg=None, out_dir=None):

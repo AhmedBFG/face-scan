@@ -125,7 +125,7 @@ def figure_footer(fig, left_text):
     fig.text(0.985, 0.012, FOOTER, fontsize=8.5, color="0.4", va="bottom", ha="right")
 
 
-def stat_rows(fig, ax, heading, rows, note=None, fontsize=BODY_SIZE):
+def stat_rows(fig, ax, heading, rows, note=None, fontsize=BODY_SIZE, y0=0.72, step=0.2):
     """A shaded box with big percentages. rows: list of (swatch_color, big_text, label).
     Used where a histogram would need explaining: each row is one sentence with its
     number first ('99.7%  stayed within 1 mm')."""
@@ -133,15 +133,15 @@ def stat_rows(fig, ax, heading, rows, note=None, fontsize=BODY_SIZE):
     ax.add_patch(Rectangle((0, 0), 1, 1, transform=ax.transAxes, fc=PANEL_BG, ec="0.8", lw=0.8))
     ax.text(0.04, 0.93, heading, transform=ax.transAxes, fontsize=fontsize + 1.5,
             fontweight="bold", va="top", ha="left")
-    y = 0.72
+    y = y0
     for color, big, label in rows:
         ax.add_patch(Rectangle((0.04, y - 0.055), 0.05, 0.11, transform=ax.transAxes,
                                fc=color, ec="0.4", lw=0.6))
         ax.text(0.12, y, big, transform=ax.transAxes, fontsize=24, fontweight="bold",
                 va="center", ha="left")
-        ax.text(0.43, y, textwrap.fill(label, 24), transform=ax.transAxes, fontsize=fontsize,
+        ax.text(0.43, y, textwrap.fill(label, 32), transform=ax.transAxes, fontsize=fontsize,
                 va="center", ha="left", color="0.15", linespacing=1.3)
-        y -= 0.2
+        y -= step
     if note:
         ax.text(0.04, 0.08, textwrap.fill(note, 46), transform=ax.transAxes, fontsize=fontsize,
                 va="bottom", ha="left", color="0.35", linespacing=1.3)

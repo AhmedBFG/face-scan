@@ -15,9 +15,8 @@ from pathlib import Path
 import numpy as np
 
 import config
-from src.core.alignment import head_box
 from src.core.mesh_io import clean_mesh, load_mesh, mesh_stats
-from src.core.orientation import find_nose_tip
+from src.synthetic.sites import cheek_points  # noqa: F401  (kept here for older imports)
 
 
 def load_target(mesh_arg=None):
@@ -58,23 +57,3 @@ def update_summary(out_dir, mesh_path, mesh, section, values):
     data[section]["run_at"] = datetime.now().isoformat(timespec="seconds")
     f.write_text(json.dumps(data, indent=2))
     return f
-
-
-def cheek_points(vertices, up_axis="y"):
-    """Two surface points on the cheeks (-x side, +x side) for placing a simulated
-    bump and dent, found from the head's own proportions instead of fixed mm offsets
-    so they work on heads of any size: from the nose tip, move sideways by 0.58 of the
-    head half-width, down by 0.057 of the head height and back by 0.21 of its depth
-    (proportions of the hand-chosen spot on head_mm.ply), then snap to the nearest
-    vertex. Returns (neg_x_point, pos_x_point, snap_distance_mm)."""
-    v = np.asarray(vertices)
-    _, nose, _ = find_nose_tip(v, up_axis)
-    lo, hi = head_box(v, config.PROFILES[config.ACTIVE_PROFILE]["head_crop"])
-    half_width, height, depth = (hi[0] - lo[0]) / 2, hi[1] - lo[1], hi[2] - lo[2]
-    snapped, worst = [], 0.0
-    for side in (-1, +1):
-        want = nose + np.array([side * 0.58 * half_width, -0.057 * height, -0.21 * depth])
-        d = np.linalg.norm(v - want, axis=1)
-        snapped.append(v[int(np.argmin(d))])
-        worst = max(worst, float(d.min()))
-    return snapped[0], snapped[1], worst

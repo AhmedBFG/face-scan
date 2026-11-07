@@ -30,6 +30,10 @@ COLUMNS = [
     ("dent -2.0 ->", "heatmap", ("dent_measured_mm",), "{:+.2f}"),
     ("background |d|", "heatmap", ("background_mean_abs_mm",), "{:.3f}"),
     ("p95 |d|", "heatmap", ("stats", "p95_abs_mm"), "{:.3f}"),
+    ("noise floor mm", "validation", ("noise_floor_mm",), "{:.2f}"),
+    ("smallest found mm", "validation", ("smallest_height_always_found_mm",), "{:g}"),
+    ("size err mm", "validation", ("overall", "size_error_mean_mm"), "{:+.2f}"),
+    ("position err mm", "validation", ("overall", "location_error_mean_mm"), "{:.1f}"),
 ]
 
 
