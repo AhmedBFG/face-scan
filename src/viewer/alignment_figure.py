@@ -61,7 +61,7 @@ def run(mesh_arg=None, out_dir=None):
 
     boxes = region_boxes(v, PROFILE)
     counts = {n: int(points_in_boxes(v, {n: b}).sum()) for n, b in boxes.items()}
-    direction, nose, _ = find_nose_tip(v, config.UP_AXIS)
+    direction, _, _ = find_nose_tip(v, config.UP_AXIS)
     in_regions = points_in_boxes(v, boxes)
 
     applied_deg = float(np.degrees(Rotation.from_euler("xyz", EULER_DEG, degrees=True).magnitude()))

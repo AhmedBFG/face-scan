@@ -9,6 +9,7 @@ import pytest
 
 import config
 from src.core.mesh_io import clean_mesh, load_mesh
+from src.synthetic.sites import cheek_points
 from src.viewer import alignment_figure, compare_meshes, heatmap_figure, runs, validation_figure
 
 
@@ -62,8 +63,8 @@ def test_cheek_points_scale_with_the_head(small_head):
     """Cheek spots are chosen from head proportions, so a 0.8x head gives 0.8x offsets."""
     big, _ = runs.load_target(None)
     small, _ = runs.load_target(small_head)
-    nb, pb, _ = runs.cheek_points(np.asarray(big.vertices))
-    ns, ps, _ = runs.cheek_points(np.asarray(small.vertices))
+    nb, pb, _ = cheek_points(np.asarray(big.vertices))
+    ns, ps, _ = cheek_points(np.asarray(small.vertices))
     assert np.linalg.norm(pb - nb) == pytest.approx(np.linalg.norm(ps - ns) / 0.8, rel=0.15)
     assert nb[0] < 0 < pb[0] and ns[0] < 0 < ps[0]       # -x cheek and +x cheek
 

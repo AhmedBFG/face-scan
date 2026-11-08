@@ -40,3 +40,4 @@ Thumbs.db
 
 # Per-mesh result folders (figures + summary.json) are generated and may belong to real scans
 results/*/
+results/*.csv

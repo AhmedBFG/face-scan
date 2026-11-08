@@ -12,11 +12,8 @@ import json
 from datetime import datetime
 from pathlib import Path
 
-import numpy as np
-
 import config
 from src.core.mesh_io import clean_mesh, load_mesh, mesh_stats
-from src.synthetic.sites import cheek_points  # noqa: F401  (kept here for older imports)
 
 
 def load_target(mesh_arg=None):

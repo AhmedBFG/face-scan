@@ -6,7 +6,6 @@ real surface vertex. Needs a prepared mesh (Y up, face along +Z, millimeters).
 """
 
 import numpy as np
-from scipy.signal import find_peaks
 
 import config
 from src.core.alignment import head_box, points_in_boxes, region_boxes

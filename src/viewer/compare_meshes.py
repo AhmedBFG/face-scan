@@ -16,6 +16,7 @@ import csv
 import json
 
 import config
+from src.viewer.heatmap_figure import BUMP_MM, DENT_MM
 
 # (column title, section, key path, format)
 COLUMNS = [
@@ -26,8 +27,8 @@ COLUMNS = [
     ("rot err deg", "alignment", ("rotation_error_deg",), "{:.3f}"),
     ("pt err mm", "alignment", ("point_error_mm",), "{:.3f}"),
     ("align rmse mm", "alignment", ("rmse_mm",), "{:.3f}"),
-    ("bump 3.0 ->", "heatmap", ("bump_measured_mm",), "{:+.2f}"),
-    ("dent -2.0 ->", "heatmap", ("dent_measured_mm",), "{:+.2f}"),
+    (f"bump {BUMP_MM:.1f} ->", "heatmap", ("bump_measured_mm",), "{:+.2f}"),
+    (f"dent {DENT_MM:.1f} ->", "heatmap", ("dent_measured_mm",), "{:+.2f}"),
     ("background |d|", "heatmap", ("background_mean_abs_mm",), "{:.3f}"),
     ("p95 |d|", "heatmap", ("stats", "p95_abs_mm"), "{:.3f}"),
     ("noise floor mm", "validation", ("noise_floor_mm",), "{:.2f}"),
