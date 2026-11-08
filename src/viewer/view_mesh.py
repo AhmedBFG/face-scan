@@ -12,7 +12,7 @@ Overlays (all optional):
   --regions   colors the stable regions used by the alignment (red = forehead box,
               green/blue = ear-level side boxes) so you can check them by eye.
   --nose      gold sphere at the detected nose tip (face-direction check).
-Scale and paths come from config.py (MESH_SCALE is applied on load).
+Scale and paths come from config.py (the per-file scale in MESH_SCALES is applied on load).
 Do not run this at the same time as a GPU-heavy job such as the local LLM.
 """
 
@@ -25,6 +25,7 @@ import config
 from src.core.alignment import region_boxes, points_in_boxes
 from src.core.mesh_io import clean_mesh, load_mesh, mesh_stats
 from src.core.orientation import find_nose_tip
+from src.viewer.runs import scale_of
 
 REGION_COLORS = {
     "forehead": (0.85, 0.15, 0.15),
@@ -44,7 +45,9 @@ def main():
     stats = mesh_stats(mesh)
     print("extent X,Y,Z (mm): %.1f, %.1f, %.1f | vertices %d | triangles %d"
           % (*stats["extent_mm"], stats["n_vertices"], stats["n_triangles"]))
-    print(f"mesh scale applied: {config.MESH_SCALE} (estimate); watertight: {stats['watertight']}")
+    scale = scale_of(args.path or config.DEFAULT_MESH)
+    print(f"mesh scale applied: {scale:g}" + (" (an ESTIMATE, see config.py)" if scale != 1.0 else "")
+          + f"; watertight: {stats['watertight']}")
 
     geoms = []
     v = np.asarray(mesh.vertices)

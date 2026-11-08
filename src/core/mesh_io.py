@@ -14,6 +14,11 @@ import open3d as o3d
 import config
 
 
+class MeshNotFound(FileNotFoundError):
+    """The mesh file does not exist. A separate type because the real meshes are private (git
+    ignores data/*): the tests turn this into a skip with a reason (tests/conftest.py)."""
+
+
 def load_mesh(path=None, scale=None):
     """Read a mesh and apply the per-file scale factor from config.MESH_SCALES.
 
@@ -23,6 +28,8 @@ def load_mesh(path=None, scale=None):
     """
     path = config.DEFAULT_MESH if path is None else path
     scale = config.MESH_SCALES.get(Path(path).name, 1.0) if scale is None else scale
+    if not Path(path).exists():
+        raise MeshNotFound(f"mesh file not found: {path}")
     mesh = o3d.io.read_triangle_mesh(str(path))
     if len(mesh.vertices) == 0:
         raise ValueError(f"Could not read any vertices from {path}")

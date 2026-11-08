@@ -39,7 +39,6 @@ FACE_AXIS = "+z"
 # only as good as this number; relative comparisons between scans are unaffected.
 # (Raw-file numbers quoted in comments below are BEFORE this factor.)
 MESH_SCALES = {"head_mm.ply": 1.9}
-MESH_SCALE = MESH_SCALES.get(DEFAULT_MESH.name, 1.0)   # factor of the default mesh (for titles)
 
 # Mesh preparation tool (src/core/prepare_mesh.py)
 PREPARE = {
