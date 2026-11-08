@@ -116,3 +116,42 @@ def test_reported_rmse_reflects_true_alignment_quality(target):
     assert result.rmse_mm < 0.5
     assert result.rmse_mm < config.QUALITY["max_alignment_rmse_mm_warn"]
     assert result.fitness > 0.99
+
+
+@pytest.mark.parametrize("crop", [0.2, 0.4, 0.5])
+def test_recovers_when_the_scans_are_cropped_differently(target, crop):
+    """Real scans will not all end at the same height. Source = the same head with the bottom
+    `crop` of its height cut off, then moved. The old PCA start failed from 20-40% on."""
+    v = np.asarray(target.vertices)
+    cut = v[:, 1].min() + crop * np.ptp(v[:, 1])
+    cropped = target.select_by_index(np.where(v[:, 1] >= cut)[0])
+    T = make_transform((8, -6, 10), (9, -7, 11))
+    result = icp_align(moved_copy(cropped, T), target)
+    angle, dist = transform_error(result.transform @ T, np.eye(4), np.asarray(cropped.vertices))
+    assert angle < config.ICP["rotation_tolerance_deg"], f"rotation error {angle:.2f} deg"
+    assert dist < config.ICP["translation_tolerance_mm"], f"point error {dist:.2f} mm"
+
+
+def test_failed_alignment_raises_instead_of_returning_garbage(target):
+    """A head nodded by 90 degrees is far outside what ICP can recover. The program must say so
+    and not hand back a wrong transform that would produce a heatmap full of fake changes."""
+    source = moved_copy(target, make_transform((90, 0, 0), (0, 0, 0)))
+    with pytest.raises(ValueError, match="alignment failed"):
+        icp_align(source, target)
+
+
+FEMALE = config.DATA_DIR / "female_head_mm.ply"
+
+
+@pytest.mark.skipif(not FEMALE.exists(), reason="data/female_head_mm.ply not present")
+@pytest.mark.parametrize("crop", [0.2, 0.4])
+def test_female_head_recovers_when_cropped(crop):
+    """The old start failed on this mesh already at a 20% crop (2 of 4 runs wrong, 1 crash)."""
+    mesh = clean_mesh(load_mesh(FEMALE))
+    v = np.asarray(mesh.vertices)
+    cut = v[:, 1].min() + crop * np.ptp(v[:, 1])
+    cropped = mesh.select_by_index(np.where(v[:, 1] >= cut)[0])
+    T = make_transform((12, -8, 15), (10, -9, 12))
+    result = icp_align(moved_copy(cropped, T), mesh)
+    angle, dist = transform_error(result.transform @ T, np.eye(4), np.asarray(cropped.vertices))
+    assert angle < config.ICP["rotation_tolerance_deg"] and dist < config.ICP["translation_tolerance_mm"]

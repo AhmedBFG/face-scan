@@ -47,10 +47,13 @@ class DistanceResult:
 def _signed_volume(mesh):
     """Signed volume by the divergence theorem. > 0 means triangles wind outward.
 
-    Exact for closed meshes; for open meshes it is only an approximation, but its
-    sign is still a reliable orientation test when the opening is small.
+    Exact for closed meshes. For an OPEN mesh (a scan cut at the neck) the sum depends on
+    where the mesh sits relative to the origin: moved far enough it changes sign and a
+    swelling shows up blue. So the sum is taken around the mesh's own centre, which is
+    where the "small opening" approximation holds.
     """
     v = np.asarray(mesh.vertices)
+    v = v - v.mean(axis=0)
     t = np.asarray(mesh.triangles)
     a, b, c = v[t[:, 0]], v[t[:, 1]], v[t[:, 2]]
     return float(np.einsum("ij,ij->i", a, np.cross(b, c)).sum() / 6.0)

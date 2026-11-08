@@ -62,6 +62,14 @@ ICP = {
                                         # region after coarse alignment (pose still off)
     "refine_rounds": 2,                 # re-pick source region points with the refined pose
     "min_region_points": 200,           # fewer points than this: refuse to align
+    # Start guess: move the top-of-head centroid of the source onto the target's. The band is how
+    # far down from the highest point to look; ~80 mm is the top 40% of an adult head, so it is
+    # the same part of the head whatever else (neck, shoulders) the scan includes. TUNE.
+    "start_band_mm": 80.0,
+    # Alarm: after ICP the result is checked on the exact stable regions; a wrong alignment
+    # would otherwise produce a heatmap full of fake changes. The RMSE limit is
+    # QUALITY["max_alignment_rmse_mm_fail"]; a correct alignment has fitness ~1.0. TUNE.
+    "min_fitness": 0.8,
 }
 
 # --------------------------------------------------------------------------

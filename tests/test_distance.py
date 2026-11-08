@@ -142,3 +142,19 @@ def test_stats_values():
     assert s["mean_mm"] == pytest.approx(2 / 3)
     assert s["max_outward_mm"] == 2.0 and s["max_inward_mm"] == 1.0
     assert s["frac_outward"] == pytest.approx(2 / 3)
+
+
+@pytest.mark.parametrize("shift", [(0, 0, 0), (0, -300, 0), (0, 300, 0), (400, 400, 400)])
+def test_sign_does_not_depend_on_where_an_open_mesh_sits(shift):
+    """The orientation check sums over the surface around the origin, which for an OPEN mesh
+    (a scan cut at the neck) depends on where the mesh sits: far from the origin it flipped,
+    and a swelling then showed up blue. A hemisphere is open and has a known answer."""
+    sph = sphere(50.0)
+    keep = np.where(np.asarray(sph.vertices)[:, 1] >= 0)[0]
+    ref = sph.select_by_index(keep)
+    comp = offset_along_normals(ref, 2.0)
+    ref.translate(shift)
+    comp.translate(shift)
+    r = signed_distance(comp, ref)
+    assert np.nanmedian(r.signed_mm) == pytest.approx(2.0, abs=0.1)
+    assert (r.signed_mm > 0).mean() > 0.99

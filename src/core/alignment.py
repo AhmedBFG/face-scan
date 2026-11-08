@@ -7,10 +7,9 @@ difference is attributed to real change. Which regions count is data (the
 `profile` dict from config.py); this module has no face-specific code.
 
 Pipeline (source -> target; `transform` maps source onto target):
- 1. Coarse start: match centroids, then try the 4 proper sign combinations of the
-    PCA axes and keep the one with the lowest mean nearest-neighbour distance.
-    ICP is a LOCAL method: with a start that is off by tens of mm or by a
-    flipped axis it converges to a wrong answer, so it needs this start.
+ 1. Coarse start: move the top of the source's head onto the target's, no rotation
+    (prepared meshes share the same axes). ICP is a LOCAL method: with a start that
+    is off by tens of mm it converges to a wrong answer, so it needs this start.
  2. Crop to the head (drop the shoulders), compute the head box on the TARGET and
     turn the profile's fractions into boxes in mm.
  3. Take target points inside the boxes and source points inside the same boxes
@@ -20,15 +19,20 @@ Pipeline (source -> target; `transform` maps source onto target):
     because points may slide along the surface.
  5. Repeat 3-4 with the refined pose so the source selection is exact.
 
-Limits: assumes both scans share the same up axis and are roughly the same crop
-(PCA start); needs enough overlap in the stable regions; regions are fractions of
-the head box so they are only as good as the crop.
+ 6. Alarm: if the final residual on the exact stable regions is too large (or too few
+    points match), raise ValueError("alignment failed ...") instead of returning a wrong
+    transform that would turn into a heatmap full of fake changes.
+
+Limits: assumes both scans are prepared (same axes) and start within ICP's reach of each
+other in rotation (tested to 20 degrees); needs enough overlap in the stable regions;
+regions are fractions of the head box so they are only as good as the crop.
 """
 
 from dataclasses import dataclass
 
 import numpy as np
 import open3d as o3d
+from scipy.spatial import cKDTree
 
 import config
 from src.core.orientation import find_neck_height
@@ -51,7 +55,7 @@ class AlignmentResult:
 # ----------------------------------------------------------------------------
 # Stable regions
 # ----------------------------------------------------------------------------
-def head_box(vertices, crop, up_axis=None):
+def head_box(vertices, crop):
     """Bounding box (min, max) of the head part of a bust.
 
     `crop` is {"axis", "min_fraction"} from the profile. Vertices lower than
@@ -93,42 +97,22 @@ def points_in_boxes(points, boxes, margin_mm=0.0):
 # ----------------------------------------------------------------------------
 # Coarse start
 # ----------------------------------------------------------------------------
-def _pca_frame(points):
-    """Centroid and right-handed principal axes (columns), largest variance first."""
-    c = points.mean(axis=0)
-    w, e = np.linalg.eigh(np.cov((points - c).T))
-    e = e[:, np.argsort(w)[::-1]]
-    if np.linalg.det(e) < 0:
-        e[:, 2] *= -1
-    return c, e
+def coarse_transform(source_pts, target_pts, band_mm):
+    """Start guess: no rotation, just move the top of the source's head onto the target's.
 
-
-def coarse_transform(source_pts, target_pts, subsample=4000, seed=0):
-    """Centroid + PCA start. Returns a 4x4 matrix mapping source toward target.
-
-    PCA axes only define a direction up to sign, which gives 4 proper rotations
-    (flip two axes at a time). We test each and keep the one whose points land
-    closest to the target. Fixed seed so the result is reproducible.
+    Both scans come out of prepare_mesh with the same axes (Y up, face along +Z), so a
+    rotation guess is not needed. The earlier version matched the principal axes (PCA) of the
+    whole cloud, which breaks as soon as the two scans end at different heights (more or
+    less chest): at a 40% difference the result was 173 degrees off, on the female head
+    already at 20%. The top of the head is the same part of the head in every scan.
+    shortcut: needs prepared (same-axes) meshes and a start rotation within ICP's reach
+    (tested to 20 degrees); upgrade to a feature-based start if scans arrive turned further.
     """
-    from scipy.spatial import cKDTree
+    def top_centroid(p):
+        return p[p[:, 1] >= p[:, 1].max() - band_mm].mean(axis=0)
 
-    rng = np.random.default_rng(seed)
-    sp = source_pts[rng.choice(len(source_pts), min(subsample, len(source_pts)), replace=False)]
-    tree = cKDTree(target_pts)
-    cs, es = _pca_frame(source_pts)
-    ct, et = _pca_frame(target_pts)
-
-    best, best_cost = None, np.inf
-    for flips in ([1, 1, 1], [-1, -1, 1], [-1, 1, -1], [1, -1, -1]):
-        R = et @ np.diag(flips) @ es.T
-        moved = (sp - cs) @ R.T + ct
-        cost = tree.query(moved)[0].mean()
-        if cost < best_cost:
-            best, best_cost = (R, cost), cost
-    R = best[0]
     T = np.eye(4)
-    T[:3, :3] = R
-    T[:3, 3] = ct - R @ cs
+    T[:3, 3] = top_centroid(target_pts) - top_centroid(source_pts)
     return T
 
 
@@ -156,7 +140,7 @@ def icp_align(source_mesh, target_mesh, profile=None, icp_cfg=None):
     tv = np.asarray(target_mesh.vertices)
     tn = np.asarray(target_mesh.vertex_normals)
 
-    T = coarse_transform(sv, tv)
+    T = coarse_transform(sv, tv, cfg["start_band_mm"])
 
     boxes = region_boxes(tv, profile)
     t_mask = points_in_boxes(tv, boxes)
@@ -171,8 +155,8 @@ def icp_align(source_mesh, target_mesh, profile=None, icp_cfg=None):
         moved = sv @ T[:3, :3].T + T[:3, 3]
         s_mask = points_in_boxes(moved, boxes, margin_mm=cfg["region_margin_mm"])
         if s_mask.sum() < cfg["min_region_points"]:
-            raise ValueError("Too few source points in the stable regions after the "
-                             "coarse alignment")
+            raise ValueError("alignment failed: too few source points in the stable regions "
+                             "after the start guess (are both scans prepared and the same way up?)")
         # Select in the ORIGINAL source frame; ICP then refines on top of T.
         source_pc = _cloud(sv[s_mask]).voxel_down_sample(cfg["voxel_size"])
         result = o3d.pipelines.registration.registration_icp(
@@ -189,17 +173,22 @@ def icp_align(source_mesh, target_mesh, profile=None, icp_cfg=None):
     # config.QUALITY for perfect alignments. So we re-measure with zero margin and all
     # vertices: source vertices inside the stable boxes vs target stable vertices.
     # (Nearest-vertex distance still includes ~0.2 mm of mesh-sampling discretization.)
-    from scipy.spatial import cKDTree
     moved = sv @ T[:3, :3].T + T[:3, 3]
     exact = points_in_boxes(moved, boxes)
     if exact.sum() < cfg["min_region_points"]:
-        raise ValueError("Too few source points inside the stable regions after ICP")
+        raise ValueError("alignment failed: too few source points inside the stable regions after ICP")
     d = cKDTree(tv[t_mask]).query(moved[exact])[0]
+    rmse = float(np.sqrt((d ** 2).mean()))
+    fitness = float((d <= cfg["max_correspondence_distance"]).mean())
+    if rmse > config.QUALITY["max_alignment_rmse_mm_fail"] or fitness < cfg["min_fitness"]:
+        raise ValueError(f"alignment failed: residual {rmse:.2f} mm, fitness {fitness:.2f} "
+                         f"(limits {config.QUALITY['max_alignment_rmse_mm_fail']} mm / {cfg['min_fitness']}); "
+                         "the scans are too different in pose or crop to line up")
 
     return AlignmentResult(
         transform=T,
-        rmse_mm=float(np.sqrt((d ** 2).mean())),
-        fitness=float((d <= cfg["max_correspondence_distance"]).mean()),
+        rmse_mm=rmse,
+        fitness=fitness,
         icp_inlier_rmse_mm=float(result.inlier_rmse),
         n_source_points=len(source_pc.points),
         n_target_points=len(target_pc.points),
