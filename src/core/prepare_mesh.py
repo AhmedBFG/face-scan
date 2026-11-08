@@ -251,7 +251,7 @@ def save_check_figure(mesh, path, title=""):
 
     v = np.asarray(mesh.vertices)
     _, nose, _ = find_nose_tip(v, "y", search=config.PREPARE["neck_search_fraction"])
-    colors ={"forehead": "tab:red", "right_ear_area": "tab:green", "left_ear_area": "tab:blue"}
+    colors = {"forehead": "tab:red", "right_ear_area": "tab:green", "left_ear_area": "tab:blue"}
     boxes = region_boxes(v, config.PROFILES[config.ACTIVE_PROFILE])
 
     fig, ax = plt.subplots(1, 2, figsize=(10, 6))

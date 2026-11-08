@@ -134,7 +134,7 @@ def icp_align(source_mesh, target_mesh, profile=None, icp_cfg=None):
     `source_mesh.transform(result.transform)` (on a copy) to get the aligned scan.
     """
     profile = config.PROFILES[config.ACTIVE_PROFILE] if profile is None else profile
-    cfg = config.ICP if icp_cfg is None else icp_cfg
+    cfg = {**config.ICP, **(icp_cfg or {})}      # an override may list only the keys it changes
 
     sv = np.asarray(source_mesh.vertices)
     tv = np.asarray(target_mesh.vertices)
@@ -180,6 +180,8 @@ def icp_align(source_mesh, target_mesh, profile=None, icp_cfg=None):
     d = cKDTree(tv[t_mask]).query(moved[exact])[0]
     rmse = float(np.sqrt((d ** 2).mean()))
     fitness = float((d <= cfg["max_correspondence_distance"]).mean())
+    # The quality check (milestone 5) must turn this exception into its alignment "fail" verdict:
+    # it is raised at the same limit, so only the warn band (rmse below the fail limit) is reachable.
     if rmse > config.QUALITY["max_alignment_rmse_mm_fail"] or fitness < cfg["min_fitness"]:
         raise ValueError(f"alignment failed: residual {rmse:.2f} mm, fitness {fitness:.2f} "
                          f"(limits {config.QUALITY['max_alignment_rmse_mm_fail']} mm / {cfg['min_fitness']}); "
