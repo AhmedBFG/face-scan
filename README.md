@@ -141,12 +141,13 @@ detected nose tip and prints the detected face direction. The per-file scale fro
 
 What it does: answers "how small a change can the pipeline find, and how well?" with a known
 ground truth. Bumps of 1, 2, 3 and 5 mm are added to a mesh at four places (right cheek,
-left cheek, chin, forehead = an area used for alignment); each simulated scan gets
+left cheek, chin, top of the head = an area used for alignment); each simulated scan gets
 random rigid motion and sensor noise, goes through the real alignment + signed distance,
 and is compared with the truth. A no-change case gives the **noise floor**.
 
 - `src/synthetic/bumps.py` smooth cosine bumps along the surface normals (any mesh)
-- `src/synthetic/sites.py` face-specific bump places, from head proportions and the face profile
+- `src/synthetic/sites.py` face-specific bump places, from head proportions and the face profile; the chin
+  is found from the edge under the chin (see below)
 - `src/synthetic/harness.py` the experiment (generic: takes sites as input), measures size error,
   location error, noise floor, detection
 - `src/viewer/validation_figure.py` plain-language figure + `m3_trials.csv` + summary
@@ -170,8 +171,8 @@ Results (0.3 mm simulated sensor noise, 12 scans per size, `results/<mesh>/`):
 
 | mesh | noise floor | 1 / 2 / 3 / 5 mm bumps read as | all found | typical position error |
 |---|---|---|---|---|
-| `head_mm.ply` | 0.44 mm | 0.97 / 1.88 / 2.88 / 4.81 mm | 12 of 12 at every size | 0.1 - 1.6 mm |
-| `female_head_mm.ply` | 0.54 mm | 1.04 / 2.02 / 2.91 / 4.78 mm | 12 of 12 at every size | 0.2 - 2.1 mm |
+| `head_mm.ply` | 0.44 mm | 0.99 / 1.89 / 2.90 / 4.81 mm | 12 of 12 at every size | 0.2 - 1.5 mm |
+| `female_head_mm.ply` | 0.54 mm | 1.14 / 2.14 / 3.05 / 5.04 mm | 12 of 12 at every size | 0.0 - 1.9 mm |
 
 ## Known limits (for the report)
 
@@ -233,12 +234,20 @@ Results (0.3 mm simulated sensor noise, 12 scans per size, `results/<mesh>/`):
 - **Smallest size tested is 1 mm**, only 2x above the noise floor (0.44-0.54 mm). Nothing
   below 1 mm was tried, and 12 scans per size is a small sample. The noise floor is a
   maximum over only 5 repeats, so it is itself uncertain.
-- **Strongly curved places read low** (chin on `female_head`: 85% of the true size; forehead
-  about 91-92%). Distance is measured to the nearest point, not along the bump direction.
-  On the forehead this is mixed with any pull of the change on the alignment (the forehead
-  is an alignment area); the test cannot separate the two.
+- **Reading accuracy.** Cheeks and chin read within about 5-10% of the true size (0.95-1.10 of it;
+  the small positive bias on `female_head` comes from picking the strongest of many noisy points).
+  The top-of-head site reads low, 91-92%: distance is measured to the nearest point, not along the
+  bump direction, which reads low on curved surfaces, and this site is an alignment area, so any
+  pull of the change on the alignment is mixed in; the test cannot separate the two.
 - **The evaluated area is the head plus a strip below the neck line** (`eval_below_neck_fraction`),
   not the shoulders. Smoothing uses the 30 nearest vertices; a fixed radius gave a false noise
   floor of ~1.2 mm on sparse parts of the mesh (extreme value of unaveraged noise).
-- **Bump places are chosen from proportions** and snapped to the surface; the chin finder
-  uses the mid-line profile and was checked by eye on two meshes only.
+- **Bump places are chosen from proportions and the face profile**, snapped to the surface. The chin
+  is found from the under-chin edge: going down the mid-line below the nose, the front-most surface
+  falls back toward the neck by more than 0.12 x head depth within 10 mm; the site is 0.10 x head
+  depth above that edge (the middle of the chin pad). A first version picked the lowest bump of the
+  profile and landed on the lips of `female_head`; the edge method fixed that. It is checked by eye
+  on two meshes, and by tests on variants of them (scaled, thinned to 8k triangles, noisy, tilted
+  8 degrees, cut off under the chin: all within 0-8 mm). It is not guaranteed for every model: when
+  no edge is found the site is a proportion-based guess, and the figure then prints a red NOTE.
+  Panel 1 of the figure shows front and side view with the sites, so a wrong site is easy to spot.

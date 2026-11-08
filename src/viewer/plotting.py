@@ -58,10 +58,11 @@ def frame_view(ax, points, view, headroom=0.25, margin=0.04, bar_mm=50):
     ax.set_ylim(v.min() - margin * t, v.max() + headroom * t)
     ax.set_aspect("equal")
     ax.axis("off")
-    x0, y0 = h.min() + 0.02 * w, v.min() + 0.01 * t
-    ax.plot([x0, x0 + bar_mm], [y0, y0], color="0.25", lw=2, solid_capstyle="butt")
-    ax.text(x0 + bar_mm / 2, y0 + 0.012 * t, f"{bar_mm} mm", ha="center", va="bottom",
-            fontsize=8.5, color="0.25")
+    if bar_mm:                                   # bar_mm=None: no scale bar (e.g. a second view)
+        x0, y0 = h.min() + 0.02 * w, v.min() + 0.01 * t
+        ax.plot([x0, x0 + bar_mm], [y0, y0], color="0.25", lw=2, solid_capstyle="butt")
+        ax.text(x0 + bar_mm / 2, y0 + 0.012 * t, f"{bar_mm} mm", ha="center", va="bottom",
+                fontsize=8.5, color="0.25")
 
 
 def panel_title(ax, step, text):

@@ -33,61 +33,138 @@ def cheek_points(vertices, up_axis="y"):
     return snapped[0], snapped[1], worst
 
 
-def find_chin(vertices, nose, head_depth_mm):
-    """Chin point on the mid-line, from the front profile below the nose.
+def _midline_profile(v, half_width, y_top, y_bottom, step, slab_frac, z_min):
+    """Front-most depth z of the mid-line slab in y-bins from y_bottom up to y_top.
 
-    Walking down the mid-line from the nose tip the front surface goes: nose, upper lip
-    (small bump), mouth (dip), chin (bump), then under the chin back into the neck. So
-    the chin is the LOWEST noticeable local maximum of the front-most depth (z) of the
-    mid-line vertices, in a window below the nose of 0.45 x head depth. If no bump is
-    found (very smooth mesh) we fall back to 0.3 x head depth below the nose.
+    Returns (bin centres y, front-most z per bin, slab vertices). Empty bins give NaN.
+    The slab is the vertices with |x| < slab_frac * half_width (a strip down the middle) and
+    z > z_min, i.e. only the FRONT of the head: on a sparse mesh a bin can hold no front vertex,
+    and without this filter "front-most" would pick a vertex from the back of the head at the
+    same height and invent a cliff.
+    """
+    slab = v[(np.abs(v[:, 0]) < slab_frac * half_width) & (v[:, 2] > z_min)]
+    ys, zs = [], []
+    for y0 in np.arange(y_bottom, y_top, step):
+        sl = slab[(slab[:, 1] >= y0) & (slab[:, 1] < y0 + step)]
+        ys.append(y0 + step / 2)
+        zs.append(sl[:, 2].max() if len(sl) else np.nan)
+    return np.asarray(ys), np.asarray(zs), slab, step
+
+
+def _best_profile(v, half_width, y_top, y_bottom, depth_mm, z_min):
+    """Narrowest strip and finest bins that give a nearly gap-free profile of the face part
+    (from the nose down 0.3 x depth). A dense mesh gets 2 mm bins in a thin strip; a sparse mesh
+    (few vertices per 2 mm) automatically gets wider bins/strip instead of a profile full of
+    holes that would look like the end of the mesh."""
+    prof = None
+    for slab_frac in (0.08, 0.14, 0.22):
+        for step in (2.0, 3.0, 4.0, 6.0):
+            prof = _midline_profile(v, half_width, y_top, y_bottom, step, slab_frac, z_min)
+            face_part = prof[0] > y_top - 0.3 * depth_mm
+            if face_part.any() and np.isnan(prof[1][face_part]).mean() <= 0.05:
+                return prof
+    return prof            # coarsest setting; the caller falls back to a guess if still unusable
+
+
+def find_chin(vertices, nose, head_depth_mm, head_half_width_mm):
+    """Chin point on the mid-line, found from the UNDER-CHIN EDGE. Returns (point, info).
+
+    Why not "the lowest bump of the profile": a bump finder stops at the lips (it did, on
+    female_head) because the chin is only a weak bump with a receding pad. What every face
+    has is the edge under the chin: going down the mid-line, the front-most surface suddenly
+    falls back toward the neck. So:
+      1. Build the front profile z(y) of the mid-line below the nose (bins and strip width
+         adapt to the mesh density, see _best_profile).
+      2. Scan downward, starting 0.12 x head depth below the nose (skips the nose underside,
+         whose drop is only ~15 mm), for the first place where the profile falls by more than
+         0.12 x head depth within the next 10 mm. A stretch of empty bins of at least 8 mm (a
+         mesh that is cut off under the chin) counts as that edge too. The edge is placed at
+         the single largest step inside that window.
+      3. The chin site is 0.10 x head depth ABOVE the edge: the centre of the chin pad
+         (about 20 mm for a real head) and not its sharp lower rim. Take the most forward
+         mid-line vertex there.
+    All distances are fractions of the head depth, so the method does not depend on scale.
+    info["found"] is False when no edge is found or the result is implausible (chin not
+    0.2-0.6 depths below the nose); the site is then a proportion-based GUESS (0.35 x depth
+    below the nose) and callers should say so.
     """
     v = np.asarray(vertices)
-    half_width = np.abs(v[:, 0]).max()
-    mid = v[np.abs(v[:, 0]) < 0.06 * half_width]
-    y_top, y_bottom = nose[1] - 4.0, nose[1] - 0.45 * head_depth_mm
-    edges = np.arange(y_bottom, y_top, 2.0)
-    zs, ys = [], []
-    for y0 in edges:
-        sl = mid[(mid[:, 1] >= y0) & (mid[:, 1] < y0 + 2.0)]
-        if len(sl):
-            zs.append(sl[:, 2].max())
-            ys.append(y0 + 1.0)
-    chin_y = nose[1] - 0.3 * head_depth_mm
-    if len(zs) >= 5:
-        # prominence 2.5 mm: lips and chin stand out of the profile by more than that
-        peaks, _ = find_peaks(np.asarray(zs), prominence=2.5)
-        if len(peaks):
-            chin_y = ys[int(peaks[0])]          # edges ascend, so peaks[0] is the lowest
-    want = np.array([0.0, chin_y, nose[2] - 0.15 * head_depth_mm])
-    # nearest mid-line vertex in (y, z): the chin point itself, not a neighbour on the cheek
-    cand = mid[np.abs(mid[:, 1] - chin_y) < 3.0]
+    D = head_depth_mm
+    ys, zs, slab, step = _best_profile(v, head_half_width_mm, nose[1] - 0.01 * D, nose[1] - 0.9 * D, D,
+                                       z_min=nose[2] - 0.6 * D)
+    threshold, window = 0.12 * D, max(2, int(round(10.0 / step)))
+    start_y = nose[1] - 0.12 * D
+
+    edge_y, info = None, {"found": False, "method": "guess"}
+    for i in range(len(ys) - 1, window - 1, -1):              # downward from the nose
+        if ys[i] > start_y or np.isnan(zs[i]):
+            continue
+        below = zs[i - window:i]
+        gap = np.isnan(below).sum() * step >= 8.0
+        valid = ~np.isnan(below)
+        drop = zs[i] - below[valid].min() if valid.any() else np.inf
+        if gap or drop >= threshold:
+            if gap:
+                edge_y = ys[i]
+            else:
+                seg = zs[i - window:i + 1]
+                steps = np.diff(seg)                           # change per bin, going up the segment
+                steps = np.where(np.isnan(steps), -np.inf, steps)
+                edge_y = ys[i - window + int(np.argmax(steps))]
+            break
+
+    if edge_y is not None:
+        chin_y = edge_y + 0.10 * D
+        if 0.2 * D <= nose[1] - chin_y <= 0.6 * D:
+            info = {"found": True, "method": "under-chin edge", "edge_y": float(edge_y)}
+        else:
+            edge_y = None
+    if edge_y is None:
+        chin_y = nose[1] - 0.35 * D
+
+    reach = max(3.0, 1.5 * step)
+    cand = slab[np.abs(slab[:, 1] - chin_y) < reach]
     if len(cand):
-        return cand[int(np.argmax(cand[:, 2]))]
-    return v[int(np.argmin(np.linalg.norm(v - want, axis=1)))]
+        return cand[int(np.argmax(cand[:, 2]))], info
+    want = np.array([0.0, chin_y, nose[2] - 0.15 * D])        # empty strip: nearest vertex to the target
+    info = {"found": False, "method": "guess"}
+    return v[int(np.argmin(np.linalg.norm(v - want, axis=1)))], info
 
 
-def face_sites(vertices, up_axis="y"):
-    """Four test sites on a face: {name: surface point}, plus {name: inside a stable region}.
+def face_sites_with_notes(vertices, up_axis="y"):
+    """Four test sites on a face: ({name: surface point}, {name: inside a stable region}, notes).
 
     right cheek / left cheek  (-x / +x, +x = the subject's left for an un-mirrored mesh)
-    chin                      on the mid-line, low on the face
-    forehead (stable area)    centre of the forehead stable region: a change here sits on
-                              the very area used for alignment, so it tests whether the
-                              alignment gets pulled by the change it should be measuring.
+    chin                      centre of the chin pad on the mid-line (see find_chin)
+    top of head (stable area) centre of the "forehead" stable region (the top-front of the
+                              skull): a change here sits on the very area used for alignment, so it
+                              tests whether the alignment gets pulled by the change it should measure.
+    notes: plain-language warnings for anything that was a guess (empty when all is well).
     """
     v = np.asarray(vertices)
     profile = config.PROFILES[config.ACTIVE_PROFILE]
     _, nose, _ = find_nose_tip(v, up_axis)
     lo, hi = head_box(v, profile["head_crop"])
-    right, left, _ = cheek_points(v, up_axis)
-    chin = find_chin(v, nose, hi[2] - lo[2])
+    right, left, snap = cheek_points(v, up_axis)
+    chin, chin_info = find_chin(v, nose, hi[2] - lo[2], (hi[0] - lo[0]) / 2)
 
     boxes = region_boxes(v, profile)
     fore_mask = points_in_boxes(v, {"forehead": boxes["forehead"]})
     fore_pts = v[fore_mask]
-    forehead = fore_pts[int(np.argmin(np.linalg.norm(fore_pts - fore_pts.mean(axis=0), axis=1)))]
+    top = fore_pts[int(np.argmin(np.linalg.norm(fore_pts - fore_pts.mean(axis=0), axis=1)))]
 
-    sites = {"right cheek": right, "left cheek": left, "chin": chin, "forehead (stable area)": forehead}
+    sites = {"right cheek": right, "left cheek": left, "chin": chin, "top of head (stable area)": top}
     in_stable = {name: bool(points_in_boxes(p[None, :], boxes)[0]) for name, p in sites.items()}
+    notes = []
+    if not chin_info["found"]:
+        notes.append("The under-chin edge was not found, so the chin site is a proportion-based guess; "
+                     "check where marker 3 sits.")
+    if snap > 15:
+        notes.append(f"The cheek sites were {snap:.0f} mm from the nearest vertex; check marker 1 and 2.")
+    return sites, in_stable, notes
+
+
+def face_sites(vertices, up_axis="y"):
+    """(sites, in_stable) of face_sites_with_notes, for callers that do not need the notes."""
+    sites, in_stable, _ = face_sites_with_notes(vertices, up_axis)
     return sites, in_stable

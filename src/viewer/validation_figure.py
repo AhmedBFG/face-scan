@@ -26,7 +26,7 @@ import numpy as np
 
 import config
 from src.synthetic.harness import Harness, trials_as_rows
-from src.synthetic.sites import face_sites
+from src.synthetic.sites import face_sites_with_notes
 from src.viewer import plotting as P
 from src.viewer.runs import load_target, out_dir_for, scale_of, update_summary
 
@@ -43,7 +43,7 @@ def run(mesh_arg=None, out_dir=None, quick=False, progress=None):
     mesh, path = load_target(mesh_arg)
     out = out_dir_for(path, out_dir)
     v = np.asarray(mesh.vertices)
-    sites, in_stable = face_sites(v, config.UP_AXIS)
+    sites, in_stable, notes = face_sites_with_notes(v, config.UP_AXIS)
     harness = Harness(mesh)
     if quick:
         result = harness.run(sites, in_stable, trials=1, noise_repeats=2, progress=progress)
@@ -70,24 +70,38 @@ def run(mesh_arg=None, out_dir=None, quick=False, progress=None):
                              hspace=0.28, height_ratios=[1.1, 1])
     top = outer[0].subgridspec(1, 3, wspace=0.28)
     bottom = outer[1].subgridspec(1, 3, wspace=0.05)
-    axMap, axSize, axLoc = (fig.add_subplot(top[0, i]) for i in range(3))
+    # panel 1 holds two small views (front + side): a site that is in the wrong place, e.g. a
+    # chin marker sitting on the mouth, is obvious from the side but easy to miss from the front
+    views = top[0, 0].subgridspec(1, 2, wspace=0.02)
+    axMap, axSide = fig.add_subplot(views[0, 0]), fig.add_subplot(views[0, 1])
+    axSize, axLoc = fig.add_subplot(top[0, 1]), fig.add_subplot(top[0, 2])
     axFound, axNoise, axRead = (fig.add_subplot(bottom[0, i]) for i in range(3))
     P.figure_header(fig, "Step 3: how small a change can we trust?",
                     "We add changes of a known size to a computer model of a head, run the whole program, "
                     "and check how much of each change it finds - and what it 'finds' when nothing changed.")
 
     # 1: where
-    P.draw_points(axMap, v, "front", color=P.GRAY, s=1.2)
-    for i, n in enumerate(names):
-        h, vv, _ = P.project(np.asarray([sites[n]]), "front")
-        axMap.scatter(h, vv, s=330, color=color_of[n], edgecolor="white", linewidth=1.5, zorder=5)
-        axMap.text(h[0], vv[0], str(i + 1), ha="center", va="center", color="white", fontsize=11,
-                   fontweight="bold", zorder=6)
-    P.frame_view(axMap, v, "front", headroom=0.05)
-    P.panel_title(axMap, "1", "Where we added the test changes (one at a time)")
-    axMap.legend(handles=[plt.Line2D([], [], marker="o", ls="", color=color_of[n], markersize=8,
-                                     label=f"{i + 1}  {n}") for i, n in enumerate(names)],
-                 loc="lower right", frameon=True, fontsize=9, facecolor="white", edgecolor="0.85")
+    for ax, view in ((axMap, "front"), (axSide, "left")):
+        P.draw_points(ax, v, view, color=P.GRAY, s=1.0)
+        for i, n in enumerate(names):
+            h, vv, _ = P.project(np.asarray([sites[n]]), view)
+            ax.scatter(h, vv, s=210, color=color_of[n], edgecolor="white", linewidth=1.3, zorder=5)
+            ax.text(h[0], vv[0], str(i + 1), ha="center", va="center", color="white", fontsize=9,
+                    fontweight="bold", zorder=6)
+        P.frame_view(ax, v, view, headroom=0.05, bar_mm=50 if view == "front" else None)
+    # title at the same height as the other panels' titles (the two small axes shrink to the
+    # heads' width, so a normal axes title would sit on top of the head)
+    pos = axMap.get_position()
+    fig.text(pos.x0, axSize.get_position().y1 + 0.012,
+             "1  Where we added the test changes (one at a time):\n    front view, and side view on the right",
+             fontsize=P.TITLE_SIZE, fontweight="bold", ha="left", va="bottom")
+    fig.legend(handles=[plt.Line2D([], [], marker="o", ls="", color=color_of[n], markersize=8,
+                                   label=f"{i + 1}  {n}") for i, n in enumerate(names)],
+               loc="upper left", bbox_to_anchor=(pos.x0, axMap.get_position().y0 - 0.02),
+               ncol=2, frameon=False, fontsize=9.5)
+    if notes:
+        fig.text(0.015, 0.905, "NOTE: " + " ".join(notes), color="#c0392b", fontsize=11, fontweight="bold",
+                 va="top", ha="left")
 
     def style(ax):
         ax.grid(True, color="0.9", lw=0.8)
@@ -169,7 +183,7 @@ def run(mesh_arg=None, out_dir=None, quick=False, progress=None):
 
     # 6: what it means + limits
     smallest = s["smallest_height_always_found_mm"]
-    forehead = next((n for n in names if "stable" in n), None)
+    stable_site = next((n for n in names if "stable" in n), None)
     blocks = [
         (f"Smallest change found every time: {smallest:g} mm" if smallest is not None
          else "No size was found every time.", dict(bold=True, color=P.TEAL)),
@@ -177,9 +191,9 @@ def run(mesh_arg=None, out_dir=None, quick=False, progress=None):
         f"Weakest place: {weakest}, where changes read as {ratio[weakest] * 100:.0f}% of their true size "
         "(one reason: distance is measured to the nearest point, which reads low on curved surfaces).",
     ]
-    if forehead:
-        blocks.append(f"The forehead change lies on an area used for lining up; it read as "
-                      f"{ratio[forehead] * 100:.0f}% of its true size. That mixes surface curvature with "
+    if stable_site:
+        blocks.append(f"The top-of-head change lies on an area used for lining up; it read as "
+                      f"{ratio[stable_site] * 100:.0f}% of its true size. That mixes surface curvature with "
                       "any pull on the lining up; this test cannot tell the two apart.")
     blocks.append(("Limits: simulated, random fuzz and a rigid turn - real scanners add correlated noise, "
                    "expression changes, hair and holes, so real results will be worse."
@@ -202,6 +216,8 @@ def run(mesh_arg=None, out_dir=None, quick=False, progress=None):
 
     summary = dict(s)
     summary["sites_in_stable_area"] = in_stable
+    summary["site_notes"] = notes
+    summary["site_positions_mm"] = {n: [round(float(c), 1) for c in p] for n, p in sites.items()}
     summary["size_ratio_by_site"] = {n: round(r, 3) for n, r in ratio.items()}
     summary["figure"] = str(png)
     summary["trials_csv"] = str(csv_path)

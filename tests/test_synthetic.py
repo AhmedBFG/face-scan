@@ -8,12 +8,14 @@ not found, noise floor exploding), not against small statistical wobble.
 import numpy as np
 import open3d as o3d
 import pytest
+from scipy.spatial.transform import Rotation
 
 import config
 from src.core.mesh_io import clean_mesh, load_mesh
 from src.synthetic.bumps import apply_changes, bump_shape, smooth_bump
 from src.synthetic.harness import Harness
-from src.synthetic.sites import face_sites
+from src.core.alignment import head_box
+from src.synthetic.sites import face_sites, face_sites_with_notes, find_chin
 
 
 @pytest.fixture(scope="module")
@@ -65,15 +67,15 @@ def test_overlapping_bumps_add_up():
 def test_sites_are_on_the_surface_and_sensible(head, sites):
     pts, in_stable = sites
     v = np.asarray(head.vertices)
-    assert set(pts) == {"right cheek", "left cheek", "chin", "forehead (stable area)"}
+    assert set(pts) == {"right cheek", "left cheek", "chin", "top of head (stable area)"}
     for p in pts.values():
         assert np.linalg.norm(v - p, axis=1).min() == pytest.approx(0.0, abs=1e-9)
     nose_y = v[np.argmax(v[:, 2])][1]
     assert pts["right cheek"][0] < 0 < pts["left cheek"][0]
     assert abs(pts["chin"][0]) < 0.1 * np.abs(v[:, 0]).max()          # on the mid-line
     assert pts["chin"][1] < nose_y - 10                                # clearly below the nose
-    assert pts["forehead (stable area)"][1] > nose_y                   # above the nose
-    assert in_stable["forehead (stable area)"] is True
+    assert pts["top of head (stable area)"][1] > nose_y                   # above the nose
+    assert in_stable["top of head (stable area)"] is True
     assert not any(in_stable[k] for k in ("right cheek", "left cheek", "chin"))
 
 
@@ -147,3 +149,82 @@ def test_summary_structure(harness, sites):
     assert s["per_height"]["5"]["found_mean_mm"] == pytest.approx(5.0, abs=1.3)
     assert s["settings"]["sensor_noise_mm"] == config.SYNTHETIC["sensor_noise_mm"]
     assert "chin" in {t.site for t in res.trials}
+
+
+# ---- chin finder -------------------------------------------------------------
+# Reference chins of the two prepared meshes, checked by eye in the side view: the middle of
+# the chin pad, below the mouth (y in mm of the prepared mesh; the mouth/lips are ~25-40 mm higher).
+REFERENCE_CHIN_Y = {"head_mm.ply": 9.0, "female_head_mm.ply": -35.0}
+
+
+@pytest.mark.parametrize("name", sorted(REFERENCE_CHIN_Y))
+def test_chin_is_on_the_chin_not_the_mouth_on_real_meshes(name):
+    path = config.DATA_DIR / name
+    if not path.exists():
+        pytest.skip(f"{path} not present")
+    mesh = clean_mesh(load_mesh(path))
+    pts, _, notes = face_sites_with_notes(np.asarray(mesh.vertices))
+    assert notes == [], "the chin should be found, not guessed"
+    assert pts["chin"][1] == pytest.approx(REFERENCE_CHIN_Y[name], abs=8.0)
+
+
+def chin_and_notes(mesh):
+    pts, _, notes = face_sites_with_notes(np.asarray(mesh.vertices))
+    return pts["chin"], notes
+
+
+def moved(mesh, vertices, triangles=None):
+    t = np.asarray(mesh.triangles) if triangles is None else triangles
+    m = o3d.geometry.TriangleMesh(o3d.utility.Vector3dVector(vertices), o3d.utility.Vector3iVector(t))
+    m.compute_vertex_normals()
+    return m
+
+
+def test_chin_finder_is_stable_under_scale_noise_tilt_sparsity_and_cropping(head):
+    """The same head, changed the way a different model might differ, must give the same chin."""
+    v = np.asarray(head.vertices)
+    base, notes = chin_and_notes(head)
+    assert notes == []
+
+    # bigger head: everything is a fraction of the head depth, so the chin scales with it
+    chin, n = chin_and_notes(moved(head, v * 1.25))
+    assert n == [] and np.linalg.norm(chin - base * 1.25) < 2.0
+
+    # sparse mesh (a coarser scan)
+    sparse = head.simplify_quadric_decimation(8_000)
+    sparse.remove_unreferenced_vertices()
+    chin, n = chin_and_notes(sparse)
+    assert n == [] and np.linalg.norm(chin - base) < 10.0
+
+    # sensor noise
+    rng = np.random.default_rng(0)
+    chin, n = chin_and_notes(moved(head, v + rng.normal(0, 0.5, v.shape)))
+    assert n == [] and np.linalg.norm(chin - base) < 10.0
+
+    # head tilted forward / back by 8 degrees (the profile is rotated with it)
+    for pitch in (-8, 8):
+        r = Rotation.from_euler("x", pitch, degrees=True).as_matrix()
+        chin, n = chin_and_notes(moved(head, v @ r.T))
+        assert n == [] and np.linalg.norm(chin - r @ base) < 10.0
+
+    # mesh that ends just below the chin (no neck): the end of the surface acts as the edge
+    lo, hi = head_box(v, config.PROFILES[config.ACTIVE_PROFILE]["head_crop"])
+    cut_y = base[1] - 0.10 * (hi[2] - lo[2]) - 4.0
+    tri = np.asarray(head.triangles)
+    cut = o3d.geometry.TriangleMesh(head)
+    cut.remove_triangles_by_mask(~(v[tri][:, :, 1] > cut_y).all(axis=1))
+    cut.remove_unreferenced_vertices()
+    chin, n = chin_and_notes(cut)
+    assert n == [] and np.linalg.norm(chin - base) < 4.0
+
+
+def test_chin_finder_says_so_when_it_has_to_guess():
+    """A surface with no edge under the chin (a gently sloping sheet): the site is a
+    proportion-based guess and find_chin must report found = False."""
+    ys = np.linspace(-250, 0, 126)
+    xs = np.linspace(-50, 50, 21)
+    v = np.array([[x, y, 100.0 - 0.05 * abs(y)] for y in ys for x in xs])
+    nose = np.array([0.0, 0.0, 100.0])
+    point, info = find_chin(v, nose, head_depth_mm=200.0, head_half_width_mm=50.0)
+    assert info["found"] is False and info["method"] == "guess"
+    assert point[1] == pytest.approx(-0.35 * 200.0, abs=4.0)
