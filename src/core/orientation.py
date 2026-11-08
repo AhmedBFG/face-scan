@@ -18,7 +18,7 @@ off_midline  its distance from the mid-plane along the other horizontal axis,
              divided by the half-width of the mesh along that axis (0..1)
 
 This is a heuristic. The result must still be confirmed visually
-(src/viewer/check_orientation.py); the limits are listed in the README.
+(src/viewer/view_mesh.py --nose); the limits are listed in the README.
 """
 
 import numpy as np
@@ -29,6 +29,10 @@ AXES = "xyz"
 
 def detect_face_direction(vertices, up_axis="y", neighbourhood_mm=30.0):
     """Return (direction, nose_point, scores).
+
+    NEEDS A HEAD-ONLY POINT SET. On a whole bust the back of the shoulders can win over the
+    nose (it did on female_head). For a complete mesh call find_nose_tip, which drops the
+    part below the neck first.
 
     direction  string like "+z": sign and axis the face looks along
     nose_point the vertex that won (candidate nose tip), shape (3,)

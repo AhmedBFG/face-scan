@@ -148,12 +148,13 @@ class Harness:
 
         axis = rng.normal(size=3)
         axis /= np.linalg.norm(axis)
-        angle = np.radians(rng.uniform(0.3, 1.0) * self.cfg["max_rotation_deg"])
+        lo = self.cfg["motion_min_fraction"]
+        angle = np.radians(rng.uniform(lo, 1.0) * self.cfg["max_rotation_deg"])
         shift_dir = rng.normal(size=3)
         shift_dir /= np.linalg.norm(shift_dir)
         T = np.eye(4)
         T[:3, :3] = Rotation.from_rotvec(axis * angle).as_matrix()
-        T[:3, 3] = shift_dir * rng.uniform(0.3, 1.0) * self.cfg["max_shift_mm"]
+        T[:3, 3] = shift_dir * rng.uniform(lo, 1.0) * self.cfg["max_shift_mm"]
         later.transform(T)
 
         align = icp_align(later, self.ref)

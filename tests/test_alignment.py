@@ -13,7 +13,7 @@ from scipy.spatial.transform import Rotation
 import config
 from src.core.alignment import icp_align, region_boxes, points_in_boxes, transform_error
 from src.core.mesh_io import clean_mesh, load_mesh
-from src.core.orientation import detect_face_direction
+from src.core.orientation import face_confidence, find_nose_tip
 
 PROFILE = config.PROFILES[config.ACTIVE_PROFILE]
 
@@ -101,10 +101,10 @@ def test_stable_regions_are_not_empty_and_small(target):
 
 
 def test_face_direction_matches_config(target):
-    direction, _, scores = detect_face_direction(np.asarray(target.vertices), config.UP_AXIS)
+    direction, _, scores = find_nose_tip(np.asarray(target.vertices), config.UP_AXIS)
     assert direction == config.FACE_AXIS
-    ranked = sorted(scores.values(), reverse=True)
-    assert ranked[0] > 2 * ranked[1], "nose-tip test should win by a clear margin"
+    # the same confidence measure the prepare tool warns on: front/back asymmetry vs left/right
+    assert face_confidence(scores) > config.PREPARE["min_orientation_margin"], "face direction too uncertain"
 
 
 def test_reported_rmse_reflects_true_alignment_quality(target):

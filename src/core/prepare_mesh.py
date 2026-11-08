@@ -25,17 +25,16 @@ Unit guessing without a header is a guess: pass --units when you know.
 """
 
 import argparse
-import re
 from pathlib import Path
 
 import numpy as np
 import open3d as o3d
 
 import config
-from src.core.alignment import head_box, region_boxes, points_in_boxes
+from src.core.alignment import region_boxes, points_in_boxes
 from src.core.mesh_io import clean_mesh, mesh_stats
 from src.core.orientation import (AXES, detect_face_direction, detect_up, face_confidence,
-                                  find_neck_height)
+                                  find_neck_height, find_nose_tip)
 
 # millimeters per unit
 UNIT_TO_MM = {"mm": 1.0, "cm": 10.0, "m": 1000.0, "in": 25.4}
@@ -251,9 +250,8 @@ def save_check_figure(mesh, path, title=""):
     import matplotlib.pyplot as plt
 
     v = np.asarray(mesh.vertices)
-    head = v[v[:, 1] >= find_neck_height(v, "y", search=config.PREPARE["neck_search_fraction"])]
-    _, nose, _ = detect_face_direction(head, "y")
-    colors = {"forehead": "tab:red", "right_ear_area": "tab:green", "left_ear_area": "tab:blue"}
+    _, nose, _ = find_nose_tip(v, "y", search=config.PREPARE["neck_search_fraction"])
+    colors ={"forehead": "tab:red", "right_ear_area": "tab:green", "left_ear_area": "tab:blue"}
     boxes = region_boxes(v, config.PROFILES[config.ACTIVE_PROFILE])
 
     fig, ax = plt.subplots(1, 2, figsize=(10, 6))

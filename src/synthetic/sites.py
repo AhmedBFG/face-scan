@@ -16,17 +16,18 @@ from src.core.orientation import find_nose_tip
 def cheek_points(vertices, up_axis="y"):
     """Two surface points on the cheeks (-x side, +x side) for placing a simulated
     bump and dent, found from the head's own proportions instead of fixed mm offsets
-    so they work on heads of any size: from the nose tip, move sideways by 0.58 of the
-    head half-width, down by 0.057 of the head height and back by 0.21 of its depth
-    (proportions of the hand-chosen spot on head_mm.ply), then snap to the nearest
-    vertex. Returns (neg_x_point, pos_x_point, snap_distance_mm)."""
+    so they work on heads of any size: from the nose tip, move sideways, down and back by
+    fractions of the head half-width / height / depth (config PROFILES face sites cheek),
+    then snap to the nearest vertex. Returns (neg_x_point, pos_x_point, snap_distance_mm)."""
     v = np.asarray(vertices)
+    profile = config.PROFILES[config.ACTIVE_PROFILE]
+    c = profile["sites"]["cheek"]
     _, nose, _ = find_nose_tip(v, up_axis)
-    lo, hi = head_box(v, config.PROFILES[config.ACTIVE_PROFILE]["head_crop"])
+    lo, hi = head_box(v, profile["head_crop"])
     half_width, height, depth = (hi[0] - lo[0]) / 2, hi[1] - lo[1], hi[2] - lo[2]
     snapped, worst = [], 0.0
     for side in (-1, +1):
-        want = nose + np.array([side * 0.58 * half_width, -0.057 * height, -0.21 * depth])
+        want = nose + np.array([side * c["sideways"] * half_width, -c["down"] * height, -c["back"] * depth])
         d = np.linalg.norm(v - want, axis=1)
         snapped.append(v[int(np.argmin(d))])
         worst = max(worst, float(d.min()))
@@ -51,17 +52,17 @@ def _midline_profile(v, half_width, y_top, y_bottom, step, slab_frac, z_min):
     return np.asarray(ys), np.asarray(zs), slab, step
 
 
-def _best_profile(v, half_width, y_top, y_bottom, depth_mm, z_min):
+def _best_profile(v, half_width, y_top, y_bottom, depth_mm, z_min, cfg):
     """Narrowest strip and finest bins that give a nearly gap-free profile of the face part
-    (from the nose down 0.3 x depth). A dense mesh gets 2 mm bins in a thin strip; a sparse mesh
-    (few vertices per 2 mm) automatically gets wider bins/strip instead of a profile full of
-    holes that would look like the end of the mesh."""
+    (from the nose down cfg face_part_depth x depth). A dense mesh gets 2 mm bins in a thin strip;
+    a sparse mesh (few vertices per 2 mm) automatically gets wider bins/strip instead of a profile
+    full of holes that would look like the end of the mesh."""
     prof = None
-    for slab_frac in (0.08, 0.14, 0.22):
-        for step in (2.0, 3.0, 4.0, 6.0):
+    for slab_frac in cfg["strip_fractions"]:
+        for step in cfg["bin_mm"]:
             prof = _midline_profile(v, half_width, y_top, y_bottom, step, slab_frac, z_min)
-            face_part = prof[0] > y_top - 0.3 * depth_mm
-            if face_part.any() and np.isnan(prof[1][face_part]).mean() <= 0.05:
+            face_part = prof[0] > y_top - cfg["face_part_depth"] * depth_mm
+            if face_part.any() and np.isnan(prof[1][face_part]).mean() <= cfg["max_empty_fraction"]:
                 return prof
     return prof            # coarsest setting; the caller falls back to a guess if still unusable
 
@@ -75,32 +76,34 @@ def find_chin(vertices, nose, head_depth_mm, head_half_width_mm):
     falls back toward the neck. So:
       1. Build the front profile z(y) of the mid-line below the nose (bins and strip width
          adapt to the mesh density, see _best_profile).
-      2. Scan downward, starting 0.12 x head depth below the nose (skips the nose underside,
-         whose drop is only ~15 mm), for the first place where the profile falls by more than
-         0.12 x head depth within the next 10 mm. A stretch of empty bins of at least 8 mm (a
-         mesh that is cut off under the chin) counts as that edge too. The edge is placed at
-         the single largest step inside that window.
-      3. The chin site is 0.10 x head depth ABOVE the edge: the centre of the chin pad
+      2. Scan downward from `start_below_nose` (skips the nose underside, whose drop is only
+         ~15 mm) for the first place where the profile falls by more than `drop_fraction` x
+         head depth within `window_mm`. A stretch of empty bins of at least `gap_mm` (a mesh
+         that is cut off under the chin) counts as that edge too. The edge is placed at the
+         single largest step inside that window.
+      3. The chin site is `pad_above_edge` x depth ABOVE the edge: the centre of the chin pad
          (about 20 mm for a real head) and not its sharp lower rim. Take the most forward
          mid-line vertex there.
-    All distances are fractions of the head depth, so the method does not depend on scale.
-    info["found"] is False when no edge is found or the result is implausible (chin not
-    0.2-0.6 depths below the nose); the site is then a proportion-based GUESS (0.35 x depth
-    below the nose) and callers should say so.
+    All numbers are in config PROFILES face sites chin, as fractions of the head depth, so the
+    method does not depend on scale. info["found"] is False when no edge is found or the result
+    is implausible (outside `plausible_below_nose`); the site is then a proportion-based GUESS
+    (`guess_below_nose`) and callers should say so.
     """
+    c = config.PROFILES[config.ACTIVE_PROFILE]["sites"]["chin"]
     v = np.asarray(vertices)
     D = head_depth_mm
-    ys, zs, slab, step = _best_profile(v, head_half_width_mm, nose[1] - 0.01 * D, nose[1] - 0.9 * D, D,
-                                       z_min=nose[2] - 0.6 * D)
-    threshold, window = 0.12 * D, max(2, int(round(10.0 / step)))
-    start_y = nose[1] - 0.12 * D
+    ys, zs, slab, step = _best_profile(v, head_half_width_mm, nose[1] - c["nose_margin"] * D,
+                                       nose[1] - c["search_depth"] * D, D,
+                                       z_min=nose[2] - c["front_depth"] * D, cfg=c)
+    threshold, window = c["drop_fraction"] * D, max(2, int(round(c["window_mm"] / step)))
+    start_y = nose[1] - c["start_below_nose"] * D
 
     edge_y, info = None, {"found": False, "method": "guess"}
     for i in range(len(ys) - 1, window - 1, -1):              # downward from the nose
         if ys[i] > start_y or np.isnan(zs[i]):
             continue
         below = zs[i - window:i]
-        gap = np.isnan(below).sum() * step >= 8.0
+        gap = np.isnan(below).sum() * step >= c["gap_mm"]
         valid = ~np.isnan(below)
         drop = zs[i] - below[valid].min() if valid.any() else np.inf
         if gap or drop >= threshold:
@@ -114,19 +117,20 @@ def find_chin(vertices, nose, head_depth_mm, head_half_width_mm):
             break
 
     if edge_y is not None:
-        chin_y = edge_y + 0.10 * D
-        if 0.2 * D <= nose[1] - chin_y <= 0.6 * D:
+        chin_y = edge_y + c["pad_above_edge"] * D
+        lo_pl, hi_pl = c["plausible_below_nose"]
+        if lo_pl * D <= nose[1] - chin_y <= hi_pl * D:
             info = {"found": True, "method": "under-chin edge", "edge_y": float(edge_y)}
         else:
             edge_y = None
     if edge_y is None:
-        chin_y = nose[1] - 0.35 * D
+        chin_y = nose[1] - c["guess_below_nose"] * D
 
-    reach = max(3.0, 1.5 * step)
+    reach = max(c["reach_mm"], 1.5 * step)
     cand = slab[np.abs(slab[:, 1] - chin_y) < reach]
     if len(cand):
         return cand[int(np.argmax(cand[:, 2]))], info
-    want = np.array([0.0, chin_y, nose[2] - 0.15 * D])        # empty strip: nearest vertex to the target
+    want = np.array([0.0, chin_y, nose[2] - c["guess_front"] * D])   # empty strip: nearest vertex to the target
     info = {"found": False, "method": "guess"}
     return v[int(np.argmin(np.linalg.norm(v - want, axis=1)))], info
 

@@ -23,7 +23,8 @@ absorbed by the alignment.
 
 - `src/core/mesh_io.py` load, clean and describe meshes (`load_mesh`, `clean_mesh`, `mesh_stats`)
 - `src/core/orientation.py` finds which way the face looks (nose-tip test)
-- `src/core/alignment.py` coarse PCA start, stable-region selection, point-to-plane ICP
+- `src/core/alignment.py` start guess (top of the head), stable-region selection, point-to-plane ICP,
+  and an alarm: it raises "alignment failed" instead of returning a wrong alignment
 - `config.py` every path and threshold (`ICP`, `PROFILES["face"]`, `MESH_SCALES`, `FACE_AXIS`, `PREPARE`)
 
 Run the tests and the figure from the repo root:
@@ -32,6 +33,9 @@ Run the tests and the figure from the repo root:
 face3d\Scripts\python.exe -m pytest
 face3d\Scripts\python.exe -m src.viewer.alignment_figure [mesh]   # results/<mesh name>/m1_alignment.png
 ```
+
+The real head meshes are private (git ignores `data/*`). On a copy of the repo without them the
+tests that need a mesh are SKIPPED with the reason (about 45 of 66), not failed; the rest still run.
 
 Tests recover known rotations (up to 15 degrees) and shifts (up to 15 mm) within
 0.5 degrees / 0.5 mm, also with 0.3 mm noise and with a 5 mm bump outside the
@@ -163,7 +167,7 @@ face3d\Scripts\python.exe -m src.viewer.compare_meshes                    # all 
 How a bump is measured: the signed-distance field is averaged over the 30 nearest vertices;
 its strongest point on the head is the *found location*; the *found height* is a
 least-squares fit of the known bump shape at that location. The *noise floor* is the
-largest false change seen anywhere on the head in 5 scans of an unchanged head. A bump
+largest false change seen anywhere on the head in 20 scans of an unchanged head. A bump
 counts as *found* if its smoothed peak exceeds the noise floor, has the right sign and is
 within one bump radius of the truth.
 
@@ -171,8 +175,8 @@ Results (0.3 mm simulated sensor noise, 12 scans per size, `results/<mesh>/`):
 
 | mesh | noise floor | 1 / 2 / 3 / 5 mm bumps read as | all found | typical position error |
 |---|---|---|---|---|
-| `head_mm.ply` | 0.44 mm | 0.99 / 1.89 / 2.90 / 4.81 mm | 12 of 12 at every size | 0.2 - 1.5 mm |
-| `female_head_mm.ply` | 0.54 mm | 1.14 / 2.14 / 3.05 / 5.04 mm | 12 of 12 at every size | 0.0 - 1.9 mm |
+| `head_mm.ply` | 0.62 mm | 0.98 / 1.95 / 2.90 / 4.82 mm | 12 of 12 at every size | 0.0 - 1.8 mm |
+| `female_head_mm.ply` | 0.54 mm | 1.12 / 2.09 / 3.08 / 5.06 mm | 12 of 12 at every size | 0.0 - 1.5 mm |
 
 ## Known limits (for the report)
 
@@ -216,14 +220,17 @@ Results (0.3 mm simulated sensor noise, 12 scans per size, `results/<mesh>/`):
   value on `head_mm.ply` (0.593 vs 0.59) and worked on `female_head`, but the
   fractions themselves may need adjusting for very different head shapes.
   The "ear" boxes cover the side of the head at ear level, not the ear itself.
-- **Coarse start assumes similar crop and pose.** PCA + centroid only works when both
-  scans cover the same area and differ by a moderate rotation. Large pose changes
-  or very different crops need a different start (e.g. feature-based).
+- **The start guess assumes prepared meshes and a moderate rotation.** It moves the top of the head
+  onto the target's and rotates nothing, so both scans must come from `prepare_mesh` (same axes) and
+  start within ICP's reach (tested to 20 degrees and a 50% difference in crop, on both meshes, with
+  the same head cropped, not two real scans). The earlier PCA start was 173 degrees off at a 40%
+  crop difference. Beyond ICP's reach the program raises "alignment failed" (residual above
+  `QUALITY` fail or fitness below `ICP min_fitness`); a feature-based start would be the upgrade.
 - **Lever arm.** Alignment is fitted on the head. Error grows with distance from the
   fitted regions (about 0.1 degrees of rotation error is 0.5 mm at 300 mm).
 - **The tests move one mesh against itself.** Real repeat scans add sampling
   differences, expression changes and hair, so real accuracy will be worse than the
-  numbers above. The noise floor will be measured in milestone 3.
+  numbers above. The simulated noise floor is in milestone 3; a real one needs repeat scans.
 - Only a face profile exists; no arm/leg support.
 - **Validation is optimistic.** Noise is independent Gaussian per vertex (0.3 mm, an
   assumption: the capture hardware is undecided) and the motion is a rigid turn/shift;
@@ -231,9 +238,10 @@ Results (0.3 mm simulated sensor noise, 12 scans per size, `results/<mesh>/`):
   both reference and base of the later scan, so there is no re-sampling difference.
   Real results will be worse; the 100% detection says the geometry works, not that
   real 1 mm changes will be found.
-- **Smallest size tested is 1 mm**, only 2x above the noise floor (0.44-0.54 mm). Nothing
-  below 1 mm was tried, and 12 scans per size is a small sample. The noise floor is a
-  maximum over only 5 repeats, so it is itself uncertain.
+- **Smallest size tested is 1 mm**, only 1.6-1.9x above the noise floor (0.62 and 0.54 mm). Nothing
+  below 1 mm was tried, and 12 scans per size is a small sample. The noise floor is a maximum over
+  20 repeats: steadier than 5 (which had understated it, 0.44 instead of 0.62 mm on `head_mm`),
+  but still an estimate of a tail.
 - **Reading accuracy.** Cheeks and chin read within about 5-10% of the true size (0.95-1.10 of it;
   the small positive bias on `female_head` comes from picking the strongest of many noisy points).
   The top-of-head site reads low, 91-92%: distance is measured to the nearest point, not along the

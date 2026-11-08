@@ -16,7 +16,7 @@ from scipy.spatial import cKDTree
 import config
 from src.core import prepare_mesh as pm
 from src.core.mesh_io import clean_mesh, load_mesh
-from src.core.orientation import detect_face_direction, detect_up
+from src.core.orientation import detect_up, find_nose_tip
 
 
 @pytest.fixture(scope="module")
@@ -86,7 +86,7 @@ def test_scrambled_head_is_restored(original, up, face, divisor, units):
     # canonical orientation, checked with the project's own detectors
     v = np.asarray(out.vertices)
     assert detect_up(v)[0] == "+y"
-    assert detect_face_direction(v)[0] == "+z"
+    assert find_nose_tip(v)[0] == "+z"
     # loose piece dropped
     assert report.get("pieces_found") == 2
     assert len(out.triangles) == pytest.approx(len(original.triangles), rel=0.01)
@@ -145,7 +145,7 @@ def test_real_female_head_is_prepared_correctly():
     out, report = pm.prepare(raw, units)
     v = np.asarray(out.vertices)
     assert detect_up(v)[0] == "+y"
-    assert detect_face_direction(v)[0] == "+z"
+    assert find_nose_tip(v)[0] == "+z"
     assert all(c >= config.ICP["min_region_points"] for c in report["stable_region_vertices"].values())
     lo, hi = config.PREPARE["typical_head_width_mm"]
     assert lo <= report["head_width_mm"] <= hi

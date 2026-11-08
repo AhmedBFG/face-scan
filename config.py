@@ -91,13 +91,17 @@ SYNTHETIC = {
     "bump_heights_mm": [1.0, 2.0, 3.0, 5.0],
     "bump_radius_mm": 20.0,   # TUNE
     "random_seed": 42,
-    "noise_repeats": 5,       # no-change repeats used to estimate the noise floor
+    # No-change repeats used to estimate the noise floor, which is the LARGEST false change seen.
+    # With 5 repeats one lucky run sets a low floor and flatters every detection; 20 is a much
+    # steadier maximum and costs only ~8 s more per mesh.
+    "noise_repeats": 20,
     # Everything below is a modelling assumption of the harness, not a measurement.
     "sensor_noise_mm": 0.3,   # per-vertex Gaussian noise added to each simulated scan; real
                               # scanner accuracy is unknown (hardware undecided). TUNE.
     "trials_per_cell": 3,     # repeats per (site, height) with different random motion/noise
-    "max_rotation_deg": 10.0,  # random rigid motion applied before alignment
+    "max_rotation_deg": 10.0,  # random rigid motion applied before alignment ...
     "max_shift_mm": 15.0,
+    "motion_min_fraction": 0.3,  # ... each trial draws angle and shift between this x max and the max
     # Before looking for the strongest change, every vertex of the signed-distance field
     # is replaced by the mean over its k nearest vertices. A fixed radius does not work:
     # on sparse parts of a mesh (back of the head on female_head) a radius holds 1-3
@@ -142,6 +146,32 @@ PROFILES = {
             # alignment itself does not care, the boxes are symmetric.
             "right_ear_area": ((0.00, 0.12), (0.12, 0.45), (0.25, 0.55)),
             "left_ear_area": ((0.88, 1.00), (0.12, 0.45), (0.25, 0.55)),
+        },
+        # Where the validation harness puts its test bumps (src/synthetic/sites.py). Lengths are
+        # FRACTIONS of the head (half-width, height or depth), so they do not depend on scale.
+        "sites": {
+            # cheeks: from the nose tip, sideways / down / back (proportions of the spot picked by
+            # hand on head_mm.ply)
+            "cheek": {"sideways": 0.58, "down": 0.057, "back": 0.21},
+            # chin: found from the edge under the chin (method in sites.find_chin)
+            "chin": {
+                "strip_fractions": (0.08, 0.14, 0.22),  # mid-line strip half-widths to try (x half-width)
+                "bin_mm": (2.0, 3.0, 4.0, 6.0),         # height bins to try; finest that gives a gap-free profile
+                "max_empty_fraction": 0.05,             # a profile with more empty bins than this is too sparse
+                "face_part_depth": 0.3,                 # the face part of the profile: nose down to this x depth
+                "search_depth": 0.9,                    # profile is built from the nose down to this x depth
+                "front_depth": 0.6,                     # only vertices within this x depth of the nose tip (front of head)
+                "nose_margin": 0.01,                    # profile starts this x depth below the nose tip
+                "start_below_nose": 0.12,               # edge search starts here (skips the nose underside, ~15 mm drop)
+                "drop_fraction": 0.12,                  # the edge: profile falls by this x depth ...
+                "window_mm": 10.0,                      # ... within this many mm
+                "gap_mm": 8.0,                          # empty stretch this long = mesh ends under the chin
+                "pad_above_edge": 0.10,                 # chin site = this x depth above the edge (middle of the chin pad)
+                "plausible_below_nose": (0.2, 0.6),     # chin must lie this x depth below the nose, else it is a guess
+                "guess_below_nose": 0.35,               # the guess: this x depth below the nose
+                "guess_front": 0.15,                    # (guess only) how far back from the nose tip
+                "reach_mm": 3.0,                        # take the most forward vertex within this of the chin height
+            },
         },
         "landmark_metrics": [
             "mouth_width",
