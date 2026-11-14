@@ -48,6 +48,22 @@ from src.core.orientation import find_neck_height
 from src.synthetic.bumps import apply_changes, bump_shape
 
 
+def random_motion(rng, cfg):
+    """4x4 random rigid motion: a turn of up to cfg max_rotation_deg about a random axis and a shift of
+    up to cfg max_shift_mm in a random direction, each drawn between motion_min_fraction x the maximum
+    and the maximum. Shared by the bump harness and the landmark harness."""
+    axis = rng.normal(size=3)
+    axis /= np.linalg.norm(axis)
+    lo = cfg["motion_min_fraction"]
+    angle = np.radians(rng.uniform(lo, 1.0) * cfg["max_rotation_deg"])
+    shift_dir = rng.normal(size=3)
+    shift_dir /= np.linalg.norm(shift_dir)
+    T = np.eye(4)
+    T[:3, :3] = Rotation.from_rotvec(axis * angle).as_matrix()
+    T[:3, 3] = shift_dir * rng.uniform(lo, 1.0) * cfg["max_shift_mm"]
+    return T
+
+
 @dataclass
 class Trial:
     site: str
@@ -146,16 +162,7 @@ class Harness:
         noise = rng.normal(0.0, self.cfg["sensor_noise_mm"], self.v.shape)
         later.vertices = o3d.utility.Vector3dVector(np.asarray(later.vertices) + noise)
 
-        axis = rng.normal(size=3)
-        axis /= np.linalg.norm(axis)
-        lo = self.cfg["motion_min_fraction"]
-        angle = np.radians(rng.uniform(lo, 1.0) * self.cfg["max_rotation_deg"])
-        shift_dir = rng.normal(size=3)
-        shift_dir /= np.linalg.norm(shift_dir)
-        T = np.eye(4)
-        T[:3, :3] = Rotation.from_rotvec(axis * angle).as_matrix()
-        T[:3, 3] = shift_dir * rng.uniform(lo, 1.0) * self.cfg["max_shift_mm"]
-        later.transform(T)
+        later.transform(random_motion(rng, self.cfg))
 
         align = icp_align(later, self.ref)
         later.transform(align.transform)

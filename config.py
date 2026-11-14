@@ -117,6 +117,51 @@ SYNTHETIC = {
 }
 
 # --------------------------------------------------------------------------
+# Face landmarks (src/metrics/landmarks.py): render a front view of the mesh, detect landmarks
+# with MediaPipe, cast the pixel back onto the mesh for an exact 3D point
+# --------------------------------------------------------------------------
+LANDMARKS = {
+    # MediaPipe Face Landmarker bundle (3.76 MB). Downloaded once by hand into models/ (git-ignored):
+    #   curl -L -o models/face_landmarker.task <model_url>
+    # sha256 of the file used for the results in the README is below. License: third-party mirrors state
+    # Apache 2.0; Google's own model card was not checked.
+    "model": MODELS_DIR / "face_landmarker.task",
+    "model_url": "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/"
+                 "float16/latest/face_landmarker.task",
+    "model_sha256": "64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff",
+    # Detector / presence thresholds. An untextured render is less face-like than a photo, so these are
+    # below the library default of 0.5. TUNE.
+    "min_confidence": 0.3,
+    "render": {
+        "size_px": 768,
+        "distance_mm": 600.0,          # camera distance, like a selfie
+        "head_margin": 0.62,           # half the picture = this x head height
+        # directions towards the light, tried in order until a face is found: upper right (the usual
+        # case), then straight on, then upper left. A different light changes the shading just enough
+        # to rescue the occasional render where the detector loses the face.
+        "lights": ((0.35, 0.45, 1.0), (0.0, 0.0, 1.0), (-0.35, 0.45, 1.0)),
+        "skin_rgb": (224, 172, 150),   # a skin tone: the detector was trained on photos
+        "background": 0.55,            # grey
+    },
+    # A landmark between pixels is bilinearly interpolated from 4 neighbours, but only if their 3D
+    # points lie within this distance of each other (otherwise the pixel is at a silhouette edge).
+    "max_pixel_gap_mm": 5.0,
+    # Landmark harness (src/synthetic/landmark_harness.py): scans of the SAME face re-measured with the
+    # simulated motion and sensor noise of SYNTHETIC. The noise floor of a metric is the largest
+    # deviation from its mean over `repeats`.
+    "harness": {
+        "repeats": 20,
+        # A metric whose noise floor is above this is flagged "not usable" for this mesh: a change of that
+        # size cannot be told from detector jitter. Measured: female_head 1.7-2.3 mm for all five metrics;
+        # head_mm 1.8 and 2.5 (eyes, nose width) but 4.2-11.8 (nose projection, mouth, chin). TUNE.
+        "max_usable_noise_mm": 3.0,
+        "stretch_shifts_mm": (1.0, 2.0, 4.0),   # each mouth corner is moved outward by this much
+        "stretch_repeats": 6,                   # scans per stretch size (and for the unchanged mouth)
+        "stretch_radius_mm": 10.0,              # extent of the stretch around each corner
+    },
+}
+
+# --------------------------------------------------------------------------
 # Body-part profiles (only "face" is implemented for now)
 # --------------------------------------------------------------------------
 # Stable regions are given as fractions of the head bounding box so they work
@@ -173,10 +218,24 @@ PROFILES = {
                 "reach_mm": 3.0,                        # take the most forward vertex within this of the chin height
             },
         },
+        # Indices into MediaPipe's 478-point face mesh. right / left are the SUBJECT's: the subject's
+        # right is on the image left and at -X. Checked by eye on both heads (labelled overlay).
+        "landmarks": {
+            "indices": {
+                "nose_tip": 1, "chin": 152,
+                "eye_outer_right": 33, "eye_outer_left": 263,      # outer corners of the eyes
+                "mouth_right": 61, "mouth_left": 291,              # mouth corners
+                "nose_wing_right": 129, "nose_wing_left": 358,     # outer edges of the nose wings
+            },
+        },
+        # Distances in mm (definitions in src/metrics/landmarks.py). All are rigid-motion invariant, so a
+        # scan can be measured in any pose.
         "landmark_metrics": [
+            "inter_ocular_distance",   # between the outer eye corners
             "mouth_width",
-            "nose_tip_projection",
-            "inter_ocular_distance",
+            "nose_width",
+            "nose_tip_projection",     # how far the nose tip stands in front of the eye/mouth-corner plane
+            "nose_to_chin",
         ],
     },
 }
