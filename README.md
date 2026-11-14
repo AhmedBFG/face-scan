@@ -13,7 +13,8 @@ All code uses millimeters and the project venv (`face3d`, Python 3.11).
 | 1. ICP alignment on stable regions | done (see below) |
 | 2. Signed-distance heatmap | done (see below) |
 | 3. Synthetic validation harness | done (see below) |
-| 4-7. Landmarks, AI report, viewer, stretch | todo |
+| 4. Face landmark metrics | done (see below) |
+| 5-7. AI report, viewer, stretch | todo |
 
 ## Milestone 1: ICP alignment
 
@@ -178,6 +179,57 @@ Results (0.3 mm simulated sensor noise, 12 scans per size, `results/<mesh>/`):
 | `head_mm.ply` | 0.62 mm | 0.98 / 1.95 / 2.90 / 4.82 mm | 12 of 12 at every size | 0.0 - 1.8 mm |
 | `female_head_mm.ply` | 0.54 mm | 1.12 / 2.09 / 3.08 / 5.06 mm | 12 of 12 at every size | 0.0 - 1.5 mm |
 
+## Milestone 4: face landmark distances
+
+What it does: finds named points on the face (eye corners, mouth corners, nose tip, nose wings, chin) and
+measures five distances in mm: between the outer eye corners, mouth width, nose width, how far the nose tip
+stands in front of the eye/mouth-corner plane, and nose tip to chin. MediaPipe works on photos, so the mesh
+is first rendered from the front like a photo (Open3D CPU ray casting, smooth shading, no GPU); each
+landmark pixel is then cast back onto the mesh, which gives an exact 3D point (the depth is the scan's own,
+MediaPipe's z is never used). All five distances are rigid-motion invariant, so a scan can be in any pose.
+
+- `src/metrics/landmarks.py` render, detect, back-project, metrics (`render_front`, `LandmarkDetector`, `landmark_metrics`)
+- `src/synthetic/landmark_harness.py` repeatability (the landmark noise floor) and a known mouth-stretch check
+- `src/viewer/landmark_figure.py` plain-language figure + `landmarks` section of `summary.json`
+- settings: `LANDMARKS` and `PROFILES["face"]["landmarks"]` / `["landmark_metrics"]` in `config.py`
+
+One-time setup: the model is not in git. Download it into `models/` (git-ignored); the size is 3,758,596
+bytes and the sha256 of the file used for the results below is in `config.LANDMARKS["model_sha256"]`:
+
+```powershell
+curl.exe -L -o models\face_landmarker.task https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/latest/face_landmarker.task
+```
+
+The license was not read on Google's own page: third-party mirrors state Apache 2.0, which is unverified.
+Detection runs locally on the CPU; no mesh or image is uploaded. Without the model the landmark tests are
+skipped and `LandmarkDetector()` raises a clear error.
+
+```powershell
+face3d\Scripts\python.exe -m pytest
+face3d\Scripts\python.exe -m src.viewer.landmark_figure [mesh]   # results/<mesh name>/m4_landmarks.png (10-20 s)
+```
+
+Results (20 simulated scans of the same face, 0.3 mm noise + random motion; "+-" = the largest deviation from
+the mean, the landmark noise floor; usable = at most 3 mm):
+
+| distance | `head_mm.ply` | `female_head_mm.ply` |
+|---|---|---|
+| outer eye corners | 70.5 mm +-1.4 usable | 87.5 mm +-2.3 usable |
+| mouth width | 41.2 mm +-2.0 usable | 46.7 mm +-2.5 usable |
+| nose width | 33.2 mm +-1.8 usable | 35.7 mm +-1.4 usable |
+| nose tip stands out | 33.6 mm +-2.1 usable | 31.0 mm +-2.1 usable |
+| nose tip to chin | 100.0 mm +-35.7 **not usable** | 73.4 mm +-4.0 **not usable** |
+| scans where a face was found | 20 of 20 | 20 of 20 |
+| follows a real mouth widening | about 21% | about 18% |
+
+Findings worth defending: the detector finds a face in untextured gray renders (it was not obvious it would);
+Open3D's pixel grid is mirrored left-to-right (found when a landmark meant to be on the subject's right came
+out at +X), so the render flips both axes and a test guards it; flat per-triangle shading made noisy scans
+grainy and lost the face in 1 of 5, smooth shading fixed most of it (57 of 60 found in an earlier run);
+on `head_mm` the neck line sits at jaw level and cut the chin out of the picture, a strip below it fixes that
+(usable distances out of 10: no strip 7, strip 8, a second pass re-framed on the face 6, so the second pass
+was dropped).
+
 ## Known limits (for the report)
 
 - **Distance is to the NEAREST surface point**, not along a fixed direction. It
@@ -259,3 +311,17 @@ Results (0.3 mm simulated sensor noise, 12 scans per size, `results/<mesh>/`):
   8 degrees, cut off under the chin: all within 0-8 mm). It is not guaranteed for every model: when
   no edge is found the site is a proportion-based guess, and the figure then prints a red NOTE.
   Panel 1 of the figure shows front and side view with the sites, so a wrong site is easy to spot.
+- **Landmarks under-state real change.** With no noise, widening both mouth corners by a known amount
+  was followed by only about a fifth to a half of it (20% on average over 2-8 mm); the model pulls its
+  guess toward a typical face. Landmark distances therefore describe shape and must differ by more than
+  their jitter to count; the surface heatmap stays the main tool for change.
+- **Landmark jitter is simulated.** Noise is independent per vertex and the same mesh is both scans, so
+  real scans will jitter more; the usable flags (jitter at most 3 mm, a TUNE value) hold for the simulated
+  noise only. The nose-tip-to-chin distance is not usable on either test head (the chin landmark flips
+  between chin and neck on the bearded `head_mm`; 4.0 mm on `female_head`).
+- **The detector is not guaranteed on other meshes.** It was trained on photos and worked on two untextured
+  renders with closed eyes; when it finds no face the code raises `LandmarkError` instead of guessing.
+  About 5% of noisy renders lost the face even with light retries. A head turned far from frontal is untested.
+- **Scale hint, not proof.** `female_head` (real mm) gives adult-sized distances (outer eye corners 87.5 mm),
+  and `head_mm` at the estimated scale 1.9 gives distances about 20% smaller (70.5 mm). That is consistent with
+  its scale being underestimated, but two heads cannot prove it.

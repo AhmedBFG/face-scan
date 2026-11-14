@@ -35,6 +35,8 @@ COLUMNS = [
     ("smallest found mm", "validation", ("smallest_height_always_found_mm",), "{:g}"),
     ("size err mm", "validation", ("overall", "size_error_mean_mm"), "{:+.2f}"),
     ("position err mm", "validation", ("overall", "location_error_mean_mm"), "{:.1f}"),
+    ("landmarks usable", "landmarks", ("n_usable",), "{:d}"),
+    ("worst landmark jitter mm", "landmarks", ("worst_noise_mm",), "{:.1f}"),
 ]
 
 

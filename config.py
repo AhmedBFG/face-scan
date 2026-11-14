@@ -135,7 +135,11 @@ LANDMARKS = {
     "render": {
         "size_px": 768,
         "distance_mm": 600.0,          # camera distance, like a selfie
-        "head_margin": 0.62,           # half the picture = this x head height
+        "head_margin": 0.62,           # half the picture = this x (head height + the strip below)
+        # extra strip below the neck line, as a fraction of the head height: on head_mm the neck line is at
+        # jaw level and the chin was cut out of the picture. Compared on both heads (usable distances of 10):
+        # no strip 7, this strip 8, a second pass framed on the face found 6.
+        "below_neck_fraction": 0.3,
         # directions towards the light, tried in order until a face is found: upper right (the usual
         # case), then straight on, then upper left. A different light changes the shading just enough
         # to rescue the occasional render where the detector loses the face.

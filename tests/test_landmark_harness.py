@@ -47,9 +47,10 @@ def test_repeatability_gives_a_noise_floor_for_every_metric(head, detector):
     assert res["n_ok"] >= 4 and res["n_ok"] + res["failures"] == 6
     for m in METRICS:
         assert res["repeats"][m].shape == (6,)
-        # head_mm's chin and mouth landmarks wander by up to ~12 mm (measuring that is the point of the
-        # harness), so the bound only catches gross errors; the usable flag is what draws the line
-        assert 0.0 < res["noise_floor_mm"][m] < 15.0, m
+        # head_mm's chin landmark flips between the chin and the neck (jitter ~36 mm; measuring that is the
+        # point of the harness), so the bound only catches absurd values (more than a head); the usable
+        # flag is what draws the line between good and bad
+        assert 0.0 < res["noise_floor_mm"][m] < 60.0, m
         assert res["noise_floor_mm"][m] >= res["std_mm"][m]
         limit = config.LANDMARKS["harness"]["max_usable_noise_mm"]
         assert res["usable"][m] == (res["noise_floor_mm"][m] <= limit)
@@ -60,6 +61,19 @@ def test_same_seed_gives_the_same_numbers(head, detector):
     b = landmark_repeatability(detector, head, n_repeats=3, seed=5)
     for m in METRICS:
         assert a["repeats"][m] == pytest.approx(b["repeats"][m])
+
+
+def test_landmark_figure_script_writes_figure_and_summary(head, tmp_path):
+    """The `head` fixture makes this skip (not error) when the private mesh is missing."""
+    import json
+    from src.viewer import landmark_figure
+    s = landmark_figure.run(config.DEFAULT_MESH, tmp_path, quick=True)
+    assert (tmp_path / "m4_landmarks.png").exists()
+    summary = json.loads((tmp_path / "summary.json").read_text())
+    sec = summary["landmarks"]
+    assert set(sec["noise_floor_mm"]) == set(METRICS) == set(sec["usable"])
+    assert sec["n_usable"] == sum(sec["usable"].values()) == s["n_usable"]
+    assert sec["model_sha256"] == config.LANDMARKS["model_sha256"]
 
 
 def test_a_known_mouth_stretch_is_followed_only_partly_by_the_mouth_width(head, detector):
