@@ -131,6 +131,11 @@ def sample_points(view, pixels):
             near = int(np.argmax(wgt))
             if np.isfinite(corners[near]).all():
                 out[k] = corners[near]
+    # More than half a pixel outside the picture there is no pixel under the position (MediaPipe can place a
+    # landmark outside it, e.g. a chin cut off at the bottom edge). The clipped corner indices above would
+    # otherwise return the BORDER point: a wrong 3D point instead of NaN.
+    outside = (pixels[:, 0] < -0.5) | (pixels[:, 0] > w + 0.5) | (pixels[:, 1] < -0.5) | (pixels[:, 1] > h + 0.5)
+    out[outside] = np.nan
     return out
 
 
@@ -154,6 +159,10 @@ class LandmarkDetector:
             running_mode=vision.RunningMode.IMAGE, num_faces=1,
             min_face_detection_confidence=conf, min_face_presence_confidence=conf))
 
+    def close(self):
+        """Release MediaPipe's native resources (otherwise they live until the process ends)."""
+        self._landmarker.close()
+
     def detect(self, mesh, centre=None, half_extent=None):
         """Landmarks of one mesh as exact 3D points. Raises LandmarkError if no face is found or a
         wanted landmark does not land on the mesh.
@@ -168,8 +177,9 @@ class LandmarkDetector:
             if result.face_landmarks:
                 break
         else:
-            raise LandmarkError("no face detected in the front render of this mesh (is it a head, "
-                                "prepared with prepare_mesh: Y up, face along +Z?)")
+            raise LandmarkError("no face detected in the front render of this mesh (is it a head, prepared "
+                                "with prepare_mesh: Y up, face along +Z? Reversed triangle winding also "
+                                "renders as inverted shading)")
         h, w = view.hit.shape
         pixels = np.array([[p.x * w, p.y * h] for p in result.face_landmarks[0]])
         indices = config.PROFILES[config.ACTIVE_PROFILE]["landmarks"]["indices"]
@@ -188,7 +198,8 @@ def _distance(p, a, b):
 def _nose_tip_projection(p):
     """Signed distance of the nose tip from the plane through the eye corners and mouth corners
     (positive = in front). The 'front' direction is built from the face itself (right-to-left x up),
-    not from the world axes, so the value does not depend on how the head is turned."""
+    not from the world axes, so the value does not depend on how the head is turned. Limit: a MIRRORED
+    mesh flips its sign (a reflection reverses that cross product); prepare_mesh never mirrors."""
     corners = np.array([p[k] for k in ("eye_outer_right", "eye_outer_left", "mouth_right", "mouth_left")])
     centre = corners.mean(axis=0)
     normal = np.linalg.svd(corners - centre)[2][-1]

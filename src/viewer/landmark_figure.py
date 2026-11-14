@@ -41,6 +41,7 @@ def run(mesh_arg=None, out_dir=None, quick=False):
     ref = landmark_metrics(lm.points)
     rep = landmark_repeatability(detector, mesh, n_repeats=6 if quick else None)
     stretch = mouth_stretch_check(detector, mesh, repeats=2 if quick else None)
+    detector.close()
     metrics = list(ref)
     floor, usable = rep["noise_floor_mm"], rep["usable"]
     n_total = rep["n_ok"] + rep["failures"]
@@ -128,7 +129,7 @@ def run(mesh_arg=None, out_dir=None, quick=False):
     for m in metrics:
         lines.append(f"{'OK ' if usable[m] else 'NOT USABLE '} {NICE[m]}: up to ±{floor[m]:.1f} mm")
     P.text_panel(fig, axJit, "How much each distance jitters", [
-        (f"Same face, {n_total} simulated scans (motion + 0.3 mm noise); "
+        (f"Same face, {n_total} simulated scans (motion + {config.SYNTHETIC['sensor_noise_mm']:g} mm noise); "
          f"{rep['failures']} of them lost the face.", dict(color="0.35")),
         *[(ln, dict(bold=True, color=GOOD if usable[m] else BAD)) for ln, m in zip(lines, metrics)],
         f"A distance is usable only if it jitters by at most {limit:g} mm.",

@@ -96,6 +96,20 @@ def test_sample_points_is_sub_pixel_exact_on_a_plane():
     assert p[:, 2] == pytest.approx([0.0, 0.0], abs=1e-3)
 
 
+def test_sample_points_is_nan_for_pixels_outside_the_image():
+    """MediaPipe can place a landmark outside the picture (a chin cut off at the bottom edge). Clipping the
+    four corner indices to the border used to return the BORDER point: a wrong 3D point instead of NaN."""
+    plane = o3d.geometry.TriangleMesh.create_box(width=200.0, height=200.0, depth=1.0)
+    plane.translate((-100.0, -100.0, -1.0))
+    plane.compute_vertex_normals()
+    view = view_of(plane)
+    size = view.image.shape[0]
+    outside = np.array([[-500.0, 64.0], [600.0, 64.0], [64.0, -300.0], [64.0, 600.0], [-2.0, -2.0]])
+    assert np.isnan(sample_points(view, outside)).all()
+    edge = np.array([[0.2, 64.0], [size - 0.2, 64.0], [64.0, 0.2], [64.0, size - 0.2]])    # inside the image
+    assert np.isfinite(sample_points(view, edge)).all()
+
+
 def test_sample_points_returns_nan_off_the_surface():
     view = view_of(sphere_at((0.0, 0.0, 0.0), radius=10.0))
     assert np.isnan(sample_points(view, np.array([[2.0, 2.0]]))).all()

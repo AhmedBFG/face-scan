@@ -97,6 +97,8 @@ def mouth_stretch_check(detector, mesh, shifts_mm=None, repeats=None, seed=None)
     every scan, like two real scans)."""
     h = config.LANDMARKS["harness"]
     shifts = h["stretch_shifts_mm"] if shifts_mm is None else shifts_mm
+    if any(s <= 0 for s in shifts):                              # the response is change / (2 x shift)
+        raise ValueError("stretch sizes must be positive")
     n = h["stretch_repeats"] if repeats is None else repeats
     seeds = np.random.SeedSequence(config.SYNTHETIC["random_seed"] if seed is None else seed).spawn(
         n * (len(shifts) + 1))
