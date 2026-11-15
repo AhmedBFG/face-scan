@@ -206,7 +206,7 @@ def prepare(mesh, units, up=None, face=None, keep_all_components=False):
     # --- checks that it is usable by the rest of the project ----------------
     stats = mesh_stats(mesh)
     report["stats"] = stats
-    lo, hi = config.QUALITY["min_vertex_spacing_mm"], config.QUALITY["max_vertex_spacing_mm"]
+    lo, hi = config.QUALITY["min_vertex_spacing_mm"], config.QUALITY["max_vertex_spacing_mm_warn"]
     if not lo <= stats["approx_vertex_spacing_mm"] <= hi:
         warnings.append(f"vertex spacing {stats['approx_vertex_spacing_mm']:.2f} mm is outside "
                         f"the {lo}-{hi} mm range the quality check expects")

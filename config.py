@@ -156,8 +156,8 @@ LANDMARKS = {
     "harness": {
         "repeats": 20,
         # A metric whose noise floor is above this is flagged "not usable" for this mesh: a change of that
-        # size cannot be told from detector jitter. Measured: female_head 1.7-2.3 mm for all five metrics;
-        # head_mm 1.8 and 2.5 (eyes, nose width) but 4.2-11.8 (nose projection, mouth, chin). TUNE.
+        # size cannot be told from detector jitter. Measured: 1.4-2.5 mm for four of the five metrics on
+        # both heads; nose-to-chin 4.0 mm (female_head) and 35.7 mm (head_mm, beard). TUNE.
         "max_usable_noise_mm": 3.0,
         "stretch_shifts_mm": (1.0, 2.0, 4.0),   # each mouth corner is moved outward by this much
         "stretch_repeats": 6,                   # scans per stretch size (and for the unchanged mouth)
@@ -249,12 +249,35 @@ ACTIVE_PROFILE = "face"
 # Scan quality checks (rule-based). Thresholds are TUNE.
 # --------------------------------------------------------------------------
 QUALITY = {
-    "max_hole_fraction_warn": 0.02,
-    "max_hole_fraction_fail": 0.10,
+    # Holes (src/ai/quality.py). hole fraction = area of the holes / (mesh area + holes). The mesh
+    # area includes the neck and shoulders, so the limits look small: on a ~200,000 mm2 bust 0.002 is
+    # one hole about 22 mm across (about the size of a test bump), and 0.02 is one about 70 mm across
+    # (a whole cheek missing).
+    "max_hole_fraction_warn": 0.002,
+    "max_hole_fraction_fail": 0.02,
+    # The biggest opening is where the scan ENDS (under the bust, or around a front-only face
+    # scan), not a hole, if it is at least this wide (diameter of a circle with the same area; the
+    # border length is no use, a jagged border is much longer than a smooth one). 95 mm is narrower
+    # than any neck. shortcut: a single hole wider than that in an otherwise closed mesh is taken
+    # for the scan edge; upgrade to a position-based rule if that ever happens.
+    "scan_edge_min_diameter_mm": 95.0,
+    # Noise: roughness = median distance of a vertex from the average of its neighbours, along the
+    # surface normal. Measured on both heads: 0.04-0.06 mm clean, and 0.74 x the per-vertex noise
+    # once noise is added (0.23 at 0.3 mm, 0.45 at 0.6, 0.74 at 1.0). Warn above the 0.3 mm noise the
+    # validation harness assumed (its noise floor no longer applies); fail at about 1 mm of noise,
+    # where 1 mm changes drown.
+    "max_roughness_mm_warn": 0.3,
+    "max_roughness_mm_fail": 0.75,
+    "roughness_per_noise_mm": 0.74,
     "max_alignment_rmse_mm_warn": 1.0,
-    "max_alignment_rmse_mm_fail": 2.5,
+    "max_alignment_rmse_mm_fail": 2.5,       # also the limit of the alarm inside icp_align
+    # Point density. Changes are found after averaging over the 30 nearest vertices, a patch of
+    # radius ~3.1 x the spacing: 9 mm at 3 mm spacing (fine for a 20 mm bump), 19 mm at 6 mm
+    # (the bump itself is averaged away). Prepared meshes have 2.3-2.8 mm. Below the minimum
+    # nothing is wrong with the scan, it is just not decimated (slow).
     "min_vertex_spacing_mm": 0.3,
-    "max_vertex_spacing_mm": 2.0,
+    "max_vertex_spacing_mm_warn": 3.0,
+    "max_vertex_spacing_mm_fail": 6.0,
 }
 
 # --------------------------------------------------------------------------
@@ -267,6 +290,14 @@ REPORT = {
     "llm_fallback_model": "qwen2.5:1.5b",
     "max_paragraph_sentences": 3,
     "require_numbers_match": True,          # reject LLM text with numbers not in the results
+    "llm_timeout_s": 60,
+    # LLM text containing any of these (as part of a word) is discarded: the report describes, it
+    # never diagnoses or explains a cause.
+    "banned_words": ("diagnos", "disease", "tumor", "tumour", "cancer", "infect", "treat", "patholog",
+                     "medical condition", "caused by"),
+    # A change is described as "near <site>" if it is within this distance of one of the named face
+    # sites (cheeks, chin, top of head); 40 mm = two test-bump radii.
+    "site_reach_mm": 40.0,
     "disclaimer": (
         "This report is produced by a student visualization prototype. "
         "It is not a medical device and must not be used for diagnosis."

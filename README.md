@@ -14,7 +14,8 @@ All code uses millimeters and the project venv (`face3d`, Python 3.11).
 | 2. Signed-distance heatmap | done (see below) |
 | 3. Synthetic validation harness | done (see below) |
 | 4. Face landmark metrics | done (see below) |
-| 5-7. AI report, viewer, stretch | todo |
+| 5. Scan quality check and PDF report | done (see below) |
+| 6-7. Viewer, stretch | todo |
 
 ## Milestone 1: ICP alignment
 
@@ -230,8 +231,71 @@ on `head_mm` the neck line sits at jaw level and cut the chin out of the picture
 (usable distances out of 10: no strip 7, strip 8, a second pass re-framed on the face 6, so the second pass
 was dropped).
 
+## Milestone 5: scan quality check and PDF report
+
+What it does: checks whether two scans are good enough to compare, compares them, and writes a PDF with
+the quality verdict, the heatmap, a metrics table, the landmark distances, one interpretation paragraph
+and a limits section.
+
+- `src/ai/quality.py` rule-based check, pass / warn / fail with a reason for every rule (`check_scan`,
+  `check_alignment`, `overall_verdict`); thresholds in `QUALITY` in `config.py`
+- `src/ai/report.py` compare two scans, heatmap picture, interpretation text, PDF (`compare_scans`,
+  `interpretation`, `write_pdf`); settings in `REPORT` in `config.py`
+
+```powershell
+face3d\Scripts\python.exe -m pytest
+face3d\Scripts\python.exe -m src.ai.report --no-llm                        # demo on head_mm.ply (~15 s)
+face3d\Scripts\python.exe -m src.ai.report data\female_head_mm.ply --no-llm
+face3d\Scripts\python.exe -m src.ai.report data\scan1_mm.ply data\scan2_mm.ply   # two real scans
+```
+
+With one mesh the second scan is simulated (+3 mm on the subject's right cheek, -2 mm on the left, 0.3 mm
+noise, random motion) and the report says so. Output: `reports/<first>_vs_<second>.pdf` (git-ignored),
+`results/<first>/m5_heatmap.png` and the `report` section of `summary.json`. The noise floor and the
+landmark jitter are read from that `summary.json`, so run `validation_figure` and `landmark_figure` on the
+first scan before the report; without them the report says a change cannot be judged.
+
+The four quality rules (the overall verdict is the worst one):
+
+| rule | what is measured | warn | fail | why these numbers |
+|---|---|---|---|---|
+| holes | missing area inside the surface / surface area | 0.2% | 2% | about one 22 mm hole / one 70 mm hole on a bust |
+| noise | median distance of a vertex from the average of its neighbours | 0.3 mm | 0.75 mm | = 0.4 mm / 1 mm noise per point; the validation assumed 0.3 mm |
+| point density | vertex spacing | 3 mm | 6 mm | changes are averaged over 30 points: a 9 mm / 19 mm patch against a 20 mm bump |
+| alignment | residual on the stable regions | 1 mm | 2.5 mm | leftover misalignment shows up as fake change |
+
+The biggest opening of a mesh is taken as the place where the scan ends (under the bust), not as a hole, when
+it is at least 95 mm wide. A failed alignment (`icp_align` raises) is not a crash: it becomes the "fail"
+verdict and the PDF is written without a heatmap.
+
+The interpretation paragraph has two layers. Layer 1 is a fixed sentence filled with the computed numbers
+(jinja2) and always works. Layer 2 (leave out `--no-llm`) asks a local model through Ollama (`qwen2.5:3b`,
+nothing leaves the computer, the model sees a few lines of numbers and never a mesh or image) to write the
+paragraph. Its text is used only if every number in it is one of the computed numbers, it has at most three
+sentences and no diagnosis word; otherwise, or when Ollama is not running, the Layer 1 sentence is used and
+the report says why. Do not run it together with the viewer (4 GB of video memory).
+
+Demo results (simulated second scan, noise floor from milestone 3):
+
+| | `head_mm.ply` | `female_head_mm.ply` |
+|---|---|---|
+| quality verdict | pass | pass |
+| alignment residual | 0.55 mm | 0.60 mm |
+| largest outward change (added +3 mm) | 2.4 mm near the right cheek | 2.5 mm near the right cheek |
+| largest inward change (added -2 mm) | 1.7 mm near the left cheek | 1.5 mm near the left cheek |
+
 ## Known limits (for the report)
 
+- **The report reads change sizes low.** The size of a change is the average over the 30 nearest points (a
+  patch about 15 mm across), because the noise floor was measured that way and only like can be compared with
+  like. A 3 mm swelling 40 mm wide reads 2.4-2.5 mm; smaller, sharper changes read lower still.
+- **Quality thresholds are starting values**, tuned on two computer models with simulated noise. The noise
+  rule cannot see noise a scanner app has already smoothed away, and it reads real fine detail (hair, beard)
+  as noise. A single hole wider than 95 mm in an otherwise closed mesh is mistaken for the scan's edge.
+- **The local language model was not run for the results above** (`--no-llm`); layer 2 is tested with a fake
+  model only. Whether `qwen2.5:3b` writes text that passes the number check is untested.
+- **Landmark differences in the report are judged against twice the single-scan jitter** (both scans can be
+  off at once). In the demo the mouth width differed by 3.2 mm although the mouth was not changed.
 - **Distance is to the NEAREST surface point**, not along a fixed direction. It
   underestimates change on steep slopes and sideways (tangential) shifts, and the
   sign can flicker at sharp edges, folds and open boundaries.
@@ -264,9 +328,6 @@ was dropped).
   hats/hair buns/large beards are untested; use `--up` / `--face` then.
 - **Unit guessing** without a file header is only a guess from the size (inches look
   like centimeters). Pass `--units` when you know them.
-- **Vertex spacing vs quality thresholds.** `QUALITY` expects 0.3-2.0 mm spacing, but
-  the scaled `head_mm.ply` has about 2.3 mm and `female_head` 2.8 mm. The thresholds
-  need re-tuning in milestone 5 (or the meshes need to be denser).
 - **Stable regions were tuned by eye on `head_mm.ply`.** They are fractions of a cranium
   box; the crop height is now found per mesh (the neck), which reproduces the tuned
   value on `head_mm.ply` (0.593 vs 0.59) and worked on `female_head`, but the

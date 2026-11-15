@@ -11,7 +11,7 @@ Demonstration on a SIMULATED change (real repeat scans do not exist yet): the
 reference is the given mesh; the "later scan" is the same mesh with a +3 mm outward
 bump on the -x cheek and a -2 mm inward dent on the +x cheek (+x = subject's left for
 an un-mirrored mesh), then moved rigidly and re-aligned with the stable-region ICP.
-The cheek spots are found from the head's own proportions (runs.cheek_points), so the
+The cheek spots are found from the head's own proportions (sites.cheek_points), so the
 script works on heads of any size. Because the truth is known, the figure can be
 checked by eye, and the summary records how much of the truth was recovered.
 The figure shows a face, so results/ is git-ignored by default.

@@ -1,0 +1,497 @@
+"""Compare two scans and write the PDF report (milestone 5). Run from the repo root:
+
+    face3d\\Scripts\\python.exe -m src.ai.report --no-llm                       # demo on head_mm.ply
+    face3d\\Scripts\\python.exe -m src.ai.report data\\female_head_mm.ply --no-llm
+    face3d\\Scripts\\python.exe -m src.ai.report data\\scan1_mm.ply data\\scan2_mm.ply
+
+With ONE mesh the second scan is simulated (the same mesh with a known swelling and dent, noise and
+motion), because real repeat scans do not exist yet; the report says so. With TWO meshes the second
+is compared against the first. Output: reports/<first>_vs_<second>.pdf (git-ignored: it shows a face),
+results/<first>/m5_heatmap.png and the "report" section of results/<first>/summary.json.
+
+The report has two layers:
+  Layer 1  everything is computed numbers put into fixed sentences (jinja2) and a PDF (reportlab).
+           It needs nothing else and always works.
+  Layer 2  a small LOCAL language model (Ollama, config.REPORT) may rewrite the one interpretation
+           paragraph. Its text is used only if every number in it is one of the computed numbers and it
+           contains no diagnosis word; otherwise the Layer 1 sentence stays. Nothing leaves this
+           computer, and no mesh or image is ever given to the model: it sees a few lines of numbers.
+
+Limits (also printed in every report): not a medical device; the noise floor comes from simulated
+noise; distances to the nearest point under-state sideways movement; the program cannot tell a real
+change from a different expression, hair or pose.
+"""
+
+import argparse
+import json
+import re
+from datetime import datetime
+from pathlib import Path
+from xml.sax.saxutils import escape
+
+import jinja2
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+import numpy as np
+import open3d as o3d
+from reportlab.lib import colors
+from reportlab.lib.pagesizes import A4
+from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
+from reportlab.lib.units import mm
+from reportlab.lib.utils import ImageReader
+from reportlab.platypus import Image, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+
+import config
+from src.ai.quality import check_alignment, check_scan, overall_verdict
+from src.core.alignment import icp_align
+from src.core.distance import distance_colors, signed_distance
+from src.core.mesh_io import mesh_stats
+from src.metrics.landmarks import LandmarkDetector, LandmarkError, landmark_metrics
+from src.metrics.surface_stats import distance_stats
+from src.synthetic.bumps import apply_changes
+from src.synthetic.harness import Harness, random_motion
+from src.synthetic.sites import cheek_points, face_sites_with_notes
+from src.viewer import plotting as P
+from src.viewer.runs import load_target, out_dir_for, scale_of, update_summary
+
+DEMO_BUMP_MM, DEMO_DENT_MM = +3.0, -2.0          # the simulated change of the demo (as in heatmap_figure)
+CHANGE_THRESHOLD_MM = 1.0                        # "share of the surface that moved more than this"
+VERDICT_COLOR = {"pass": "#1b9e77", "warn": "#e8710a", "fail": "#c0392b"}
+
+
+# ----------------------------------------------------------------------------
+# Comparing two scans
+# ----------------------------------------------------------------------------
+def demo_later_scan(ref):
+    """A simulated second scan of `ref`: +3 mm swelling on the subject's right cheek, -2 mm dent on the
+    left cheek, then the sensor noise and a random head motion of config.SYNTHETIC (fixed seed)."""
+    v = np.asarray(ref.vertices)
+    right, left, _ = cheek_points(v, config.UP_AXIS)
+    radius = config.SYNTHETIC["bump_radius_mm"]
+    later = apply_changes(ref, [(right, radius, DEMO_BUMP_MM), (left, radius, DEMO_DENT_MM)])
+    rng = np.random.default_rng(config.SYNTHETIC["random_seed"])
+    later.vertices = o3d.utility.Vector3dVector(
+        np.asarray(later.vertices) + rng.normal(0.0, config.SYNTHETIC["sensor_noise_mm"], v.shape))
+    later.transform(random_motion(rng, config.SYNTHETIC))
+    later.compute_vertex_normals()
+    return later
+
+
+def _scan_facts(mesh, file, scale):
+    st = mesh_stats(mesh)
+    return {"file": file, "n_triangles": st["n_triangles"],
+            "vertex_spacing_mm": round(st["approx_vertex_spacing_mm"], 2), "scale_applied": scale}
+
+
+def _strongest(smoothed, sign, vertices, sites, floor):
+    """The strongest outward (sign +1) or inward (-1) change of a smoothed field, with a place name."""
+    i = int(np.argmax(sign * smoothed))
+    size = float(max(sign * smoothed[i], 0.0))
+    point = vertices[i]
+    name, dist = min(((n, float(np.linalg.norm(point - p))) for n, p in sites.items()), key=lambda x: x[1])
+    name = name.split(" (")[0].replace("top of head", "top of the head")
+    if dist <= config.REPORT["site_reach_mm"]:
+        where = f"near the {name}"
+    else:
+        where = f"on the head, {dist:.0f} mm from the nearest named site (the {name})"
+    return {"mm": round(size, 2), "where": where, "point": [round(float(x), 1) for x in point],
+            "above_floor": bool(floor is not None and size > floor)}
+
+
+def _measure_change(ref, aligned, floor, heatmap_png):
+    """Signed distance of the aligned second scan to the first, and its strongest changes.
+
+    The strongest change is read from the field AVERAGED over each vertex's nearest neighbours and only
+    on the head, exactly as the validation harness measures it (Harness.smooth / .head): the noise floor
+    was measured that way, so only numbers measured the same way may be compared with it."""
+    res = signed_distance(aligned, ref)
+    h = Harness(aligned)
+    smoothed = np.where(h.head, h.smooth(res.signed_mm), 0.0)
+    sites, _, site_notes = face_sites_with_notes(np.asarray(ref.vertices), config.UP_AXIS)
+    v = np.asarray(aligned.vertices)
+    change = {
+        "outward": _strongest(smoothed, +1.0, v, sites, floor),
+        "inward": _strongest(smoothed, -1.0, v, sites, floor),
+        "noise_floor_mm": floor,
+        "stats": {k: round(x, 4) for k, x in distance_stats(res.signed_mm, CHANGE_THRESHOLD_MM).items()},
+        "heatmap_png": None,
+    }
+    if heatmap_png is not None:
+        save_heatmap(aligned, res.signed_mm, change, heatmap_png)
+        change["heatmap_png"] = str(heatmap_png)
+    return change, site_notes
+
+
+def _landmark_table(ref, aligned, jitter, usable):
+    """Landmark distances of both scans side by side: ({rows, note}). Any problem (no model file, no
+    face found) becomes the note instead of an error: the report must still be written."""
+    try:
+        detector = LandmarkDetector()
+    except LandmarkError as e:
+        return {"rows": [], "note": f"Landmark distances were not measured: {e}"}
+    try:
+        a = landmark_metrics(detector.detect(ref).points)
+        b = landmark_metrics(detector.detect(aligned).points)
+    except LandmarkError as e:
+        return {"rows": [], "note": f"Landmark distances were not measured: {e}"}
+    finally:
+        detector.close()
+    rows = []
+    for name in a:
+        # the measured jitter is how far ONE scan strays from the true value; a difference between two
+        # scans can be off by both strays at once, so it is judged against twice the jitter
+        diff, j = b[name] - a[name], (jitter or {}).get(name)
+        j = None if j is None else 2.0 * j
+        if j is None:
+            note = "jitter not measured"
+        elif not (usable or {}).get(name, True):
+            note = "not usable on this mesh (jitter too large)"
+        else:
+            note = "above jitter" if abs(diff) > j else "within jitter"
+        rows.append({"name": name.replace("_", " "), "reference_mm": round(a[name], 1), "later_mm": round(b[name], 1),
+                     "difference_mm": round(diff, 1), "jitter_mm": j, "note": note})
+    return {"rows": rows, "note": None if jitter else "Run src.viewer.landmark_figure on the first scan to "
+                                                      "measure how much each distance jitters."}
+
+
+def compare_scans(ref, later, ref_file="first scan", later_file="second scan", scale=1.0, simulated=False,
+                  heatmap_png=None, noise_floor_mm=None, landmark_jitter=None, landmark_usable=None):
+    """Quality-check both scans, align the second onto the first and measure the change.
+
+    Returns the `analysis` dict everything else in this module works from:
+      reference / later   {file, n_triangles, vertex_spacing_mm, scale_applied}
+      quality             {verdict, checks}            (src/ai/quality.py)
+      alignment           {rmse_mm, fitness} or None when the alignment failed
+      change              {outward, inward, noise_floor_mm, stats, heatmap_png} or None
+      landmarks           {rows, note} or None
+      simulated, notes
+    noise_floor_mm / landmark_jitter / landmark_usable come from the validation runs of the FIRST scan
+    (results/<mesh>/summary.json); without them the report says that a change cannot be judged.
+    A failed alignment is not an error here: it gives a "fail" verdict and a report without a heatmap."""
+    checks = check_scan(ref, "first scan") + check_scan(later, "second scan")
+    analysis = {"reference": _scan_facts(ref, ref_file, scale), "later": _scan_facts(later, later_file, scale),
+                "simulated": simulated, "alignment": None, "change": None, "landmarks": None, "notes": []}
+    try:
+        align = icp_align(later, ref)
+    except ValueError as e:                      # icp_align's alarm: the scans do not line up
+        checks.append(check_alignment(error=e))
+    else:
+        checks.append(check_alignment(rmse_mm=align.rmse_mm))
+        aligned = o3d.geometry.TriangleMesh(later)
+        aligned.transform(align.transform)
+        aligned.compute_vertex_normals()
+        analysis["alignment"] = {"rmse_mm": round(align.rmse_mm, 3), "fitness": round(align.fitness, 3)}
+        analysis["change"], analysis["notes"] = _measure_change(ref, aligned, noise_floor_mm, heatmap_png)
+        analysis["landmarks"] = _landmark_table(ref, aligned, landmark_jitter, landmark_usable)
+    analysis["quality"] = {"verdict": overall_verdict(checks), "checks": checks}
+    return analysis
+
+
+def save_heatmap(aligned, signed_mm, change, png):
+    """Three views of the second scan coloured by how far each point moved; the two strongest changes
+    are pointed out in the front view."""
+    p = np.asarray(aligned.vertices)
+    sat = config.HEATMAP["saturation_mm"]
+    fig, axes = plt.subplots(1, 3, figsize=(13, 5.8))
+    fig.subplots_adjust(left=0.01, right=0.9, top=0.9, bottom=0.03, wspace=0.03)
+    titles = ("Seen from the subject's right side", "Seen from the front", "Seen from the subject's left side")
+    for ax, view, title in zip(axes, ("right", "front", "left"), titles):
+        P.draw_points(ax, p, view, colors=distance_colors(signed_mm), s=1.6)
+        P.frame_view(ax, p, view, headroom=0.3)
+        P.panel_title(ax, "", title)
+    marks = [(change["outward"], "+", "#b2182b", "outward"), (change["inward"], "-", "#2166ac", "inward")]
+    marks.sort(key=lambda m: m[0]["point"][0])                 # the one further left in the picture first
+    for (c, sign, col, word), (x, ha) in zip(marks, ((0.01, "left"), (0.99, "right"))):
+        P.callout(axes[1], f"largest {word}:\n{sign}{c['mm']:.1f} mm", c["point"][:2], (x, 0.99), color=col, ha=ha)
+    sm = plt.cm.ScalarMappable(norm=plt.Normalize(-sat, sat), cmap=config.HEATMAP["colormap"])
+    cb = fig.colorbar(sm, cax=fig.add_axes([0.92, 0.15, 0.015, 0.65]))
+    cb.set_label("how far the surface moved (mm): red = outward, blue = inward", fontsize=9)
+    Path(png).parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(png, dpi=130)
+    plt.close(fig)
+
+
+# ----------------------------------------------------------------------------
+# The interpretation paragraph: template (layer 1) or validated local LLM (layer 2)
+# ----------------------------------------------------------------------------
+TEMPLATE = jinja2.Template("""
+{% if change %}
+  {% for label, c in [("outward", change.outward), ("inward", change.inward)] %}
+    The largest {{ label }} change is {{ "%.1f"|format(c.mm) }} mm {{ c.where }}
+    {%- if change.noise_floor_mm is none -%}
+      ; no noise floor was measured for this mesh, so it cannot be said whether this is a real change.
+    {%- elif c.above_floor -%}
+      , above the noise floor of {{ "%.1f"|format(change.noise_floor_mm) }} mm.
+    {%- else -%}
+      , within the noise floor of {{ "%.1f"|format(change.noise_floor_mm) }} mm, so it cannot be told from measurement noise.
+    {%- endif %}
+  {% endfor %}
+{% else %}
+  The two scans could not be compared because they could not be lined up.
+{% endif %}
+The scan quality check gave: {{ quality.verdict }}.
+""")
+
+
+def facts(analysis):
+    """The few lines of numbers the language model is given, and the only numbers its text may contain."""
+    lines = [f"scan quality verdict: {analysis['quality']['verdict']}"]
+    change = analysis["change"]
+    if change is None:
+        return lines + ["the two scans could not be lined up, so no change was measured"]
+    floor = change["noise_floor_mm"]
+    for label in ("outward", "inward"):
+        c = change[label]
+        judged = "noise floor unknown" if floor is None else ("above" if c["above_floor"] else "within") + " the noise floor"
+        lines.append(f"largest {label} change: {c['mm']:.1f} mm, {c['where']} ({judged})")
+    lines.append("noise floor: not measured" if floor is None else f"noise floor: {floor:.1f} mm")
+    return lines
+
+
+def numbers_in(text):
+    """Every number written in `text`, as floats, in order."""
+    return [float(n) for n in re.findall(r"\d+(?:\.\d+)?", text)]
+
+
+def validate_text(text, fact_lines):
+    """(ok, reason). Text from the language model is acceptable only if it is not empty, has at most
+    config max_paragraph_sentences sentences, contains no diagnosis word, and every number in it is one
+    of the numbers in the facts. An invented or mis-copied number is the one mistake a report must never
+    make, so a single unknown number discards the whole text."""
+    text = text.strip()
+    if not text:
+        return False, "it was empty"
+    n = len(re.findall(r"[.!?](?:\s|$)", text))
+    if n > config.REPORT["max_paragraph_sentences"]:
+        return False, f"it had {n} sentences, more than the {config.REPORT['max_paragraph_sentences']} allowed"
+    for word in config.REPORT["banned_words"]:
+        if word in text.lower():
+            return False, f"it used the word '{word}', and the report must not diagnose or explain causes"
+    if config.REPORT["require_numbers_match"]:
+        allowed = numbers_in(" ".join(fact_lines))
+        unknown = [n for n in numbers_in(text) if not any(abs(n - a) < 1e-9 for a in allowed)]
+        if unknown:
+            return False, f"it contained numbers that were not computed: {', '.join(f'{n:g}' for n in unknown)}"
+    return True, ""
+
+
+def _ollama_generate(model, prompt):
+    """One answer from the local Ollama server. keep_alive=0 unloads the model right after, so the 4 GB
+    of video memory are free again for the viewer."""
+    import ollama                                   # only needed for layer 2
+    client = ollama.Client(host=config.REPORT["ollama_host"], timeout=config.REPORT["llm_timeout_s"])
+    return client.generate(model=model, prompt=prompt, options={"temperature": 0}, keep_alive=0)["response"]
+
+
+def interpretation(analysis, use_llm=None, generate=None):
+    """{text, source, note}: the interpretation paragraph, where it came from, and (if the language
+    model was not used) why. `generate(model, prompt) -> text` can be replaced in tests."""
+    template = " ".join(TEMPLATE.render(**analysis).split())
+    use_llm = config.REPORT["use_local_llm"] if use_llm is None else use_llm
+    if not use_llm:
+        return {"text": template, "source": "template", "note": "The local language model was switched off."}
+    fact_lines = facts(analysis)
+    prompt = ("You write one short paragraph for a report that compares two 3D face scans.\nFacts:\n"
+              + "\n".join(f"- {line}" for line in fact_lines)
+              + f"\nRules: at most {config.REPORT['max_paragraph_sentences']} sentences. Use only the numbers in the "
+                "facts, exactly as written. Describe only: never give a diagnosis, a cause or advice. Plain text.")
+    generate = generate or _ollama_generate
+    note = ""
+    for model in (config.REPORT["llm_model"], config.REPORT["llm_fallback_model"]):
+        try:
+            text = generate(model, prompt)
+        except Exception as e:      # layer 1 must always work: no server, no model, timeout -> template
+            note = f"The local language model was not available ({type(e).__name__}: {e}); the template sentence was used."
+            continue
+        ok, why = validate_text(text, fact_lines)
+        if ok:
+            return {"text": text.strip(), "source": f"local LLM ({model}), numbers checked", "note": None}
+        note = f"The local language model's text was discarded because {why}; the template sentence was used."
+        break
+    return {"text": template, "source": "template", "note": note}
+
+
+# ----------------------------------------------------------------------------
+# The PDF
+# ----------------------------------------------------------------------------
+def limits(analysis):
+    """The limits section: what this report can not tell you."""
+    out = []
+    if analysis["simulated"]:
+        out.append(f"The second scan is SIMULATED: it is the first scan with a {DEMO_BUMP_MM:+g} mm swelling on the "
+                   f"subject's right cheek and a {DEMO_DENT_MM:+g} mm dent on the left cheek added on purpose, plus "
+                   "simulated noise and head motion. This report demonstrates the method; it shows no real change.")
+    scale = analysis["reference"]["scale_applied"]
+    if scale != 1.0:
+        out.append(f"All millimetre values rely on an estimated size of this model (scale x{scale:g}), not on a "
+                   "measured one.")
+    out += [
+        f"The noise floor was measured with simulated noise ({config.SYNTHETIC['sensor_noise_mm']:g} mm per point) on "
+        "copies of the same model. Two real scans differ more than that, so a real change should be clearly above it.",
+        "Each point is compared with the NEAREST point of the first scan. Movement along the surface (sideways) is "
+        "under-stated; only movement in or out is measured well.",
+        f"The size of a change is an average over the {config.SYNTHETIC['smoothing_neighbours']} nearest points (a "
+        "patch about 15 mm across), so that it can be compared with the noise floor. That reads small, sharp "
+        "changes too low: a 3 mm swelling 40 mm wide reads about 2.5 mm.",
+        "The program cannot tell why a surface moved: a different expression, hair, weight, head pose or a scanning "
+        "error all look like change.",
+        "Landmark distances are a model's guess of where eyes, nose and mouth are. In tests they followed only about "
+        "a fifth of a real change, so they describe shape; the heatmap is the tool for change.",
+        "The quality thresholds are starting values tuned on two computer models, not on real scans.",
+    ]
+    return out
+
+
+def _table(rows, widths, header=True):
+    style = [("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#c8c8c8")), ("VALIGN", (0, 0), (-1, -1), "TOP"),
+             ("FONTSIZE", (0, 0), (-1, -1), 8.5)]
+    if header:
+        style.append(("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#eceff3")))
+    t = Table(rows, colWidths=[w * mm for w in widths], repeatRows=1 if header else 0)
+    t.setStyle(TableStyle(style))
+    return t
+
+
+def write_pdf(analysis, interp, path):
+    """Write the report for `analysis` (compare_scans) and `interp` (interpretation) to `path`."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    styles = getSampleStyleSheet()
+    body = ParagraphStyle("body", parent=styles["BodyText"], fontSize=9.5, leading=13)
+    cell = ParagraphStyle("cell", parent=body, fontSize=8.5, leading=10.5)
+    small = ParagraphStyle("small", parent=body, fontSize=8, leading=10, textColor=colors.HexColor("#555555"))
+    h2 = ParagraphStyle("h2", parent=styles["Heading2"], spaceBefore=10, spaceAfter=4)
+
+    def p(text, style=body):
+        return Paragraph(escape(str(text)), style)
+
+    def verdict(v):
+        return Paragraph(f'<font color="{VERDICT_COLOR[v]}"><b>{v.upper()}</b></font>', cell)
+
+    story = [Paragraph("Face scan comparison report", styles["Title"]),
+             p(f"Generated {datetime.now():%Y-%m-%d %H:%M} by a student prototype.", small), Spacer(1, 4)]
+    box = Table([[p(config.REPORT["disclaimer"])]], colWidths=[170 * mm])
+    box.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#fff4d6")),
+                             ("BOX", (0, 0), (-1, -1), 0.6, colors.HexColor("#e0b040"))]))
+    story.append(box)
+
+    story.append(Paragraph("Scans compared", h2))
+    rows = [["", "File", "Triangles", "Point spacing"]]
+    for label, s in (("First scan", analysis["reference"]), ("Second scan", analysis["later"])):
+        rows.append([label, p(s["file"], cell), f"{s['n_triangles']:,}", f"{s['vertex_spacing_mm']:.2f} mm"])
+    story.append(_table(rows, (28, 82, 30, 30)))
+    if analysis["simulated"]:
+        story.append(Paragraph("<b>The second scan is simulated</b> (see Limits).", body))
+
+    q = analysis["quality"]
+    story.append(Paragraph(f'Scan quality: <font color="{VERDICT_COLOR[q["verdict"]]}">{q["verdict"].upper()}</font>', h2))
+    story.append(p("Rule-based checks. The overall verdict is the worst single one.", small))
+    rows = [["Scan", "Check", "Verdict", "Why"]]
+    rows += [[c["scan"], c["name"], verdict(c["verdict"]), p(c["reason"], cell)] for c in q["checks"]]
+    story.append(_table(rows, (24, 26, 16, 104)))
+
+    story.append(Paragraph("Where the surface changed", h2))
+    change = analysis["change"]
+    if change is None:
+        story.append(p("The scans could not be lined up, so no change was measured (see the alignment check above)."))
+    else:
+        if change["heatmap_png"]:
+            w, h = ImageReader(change["heatmap_png"]).getSize()
+            story.append(Image(change["heatmap_png"], width=170 * mm, height=170 * mm * h / w))
+        floor, st = change["noise_floor_mm"], change["stats"]
+        rows = [["Measurement", "Value", "Meaning"]]
+        for label in ("outward", "inward"):
+            c = change[label]
+            judged = ("no noise floor on file" if floor is None else
+                      "above the noise floor" if c["above_floor"] else "within the noise floor: not a reliable change")
+            rows.append([f"Largest {label} change", f"{c['mm']:.1f} mm", p(f"{c['where']}; {judged}", cell)])
+        rows += [
+            ["Noise floor", "not measured" if floor is None else f"{floor:.1f} mm",
+             p("the largest false change the method showed when nothing had changed (simulated)"
+               + ("; run src.viewer.validation_figure on the first scan to measure it" if floor is None else ""), cell)],
+            ["Typical difference", f"{st['mean_abs_mm']:.2f} mm", p("average distance between the two surfaces", cell)],
+            [f"Moved out more than {CHANGE_THRESHOLD_MM:g} mm", f"{st['frac_outward'] * 100:.1f}%", p("share of the points", cell)],
+            [f"Moved in more than {CHANGE_THRESHOLD_MM:g} mm", f"{st['frac_inward'] * 100:.1f}%", p("share of the points", cell)],
+            ["Compared", f"{st['valid_fraction'] * 100:.1f}%",
+             p("share of the second scan that has a counterpart on the first", cell)],
+        ]
+        story += [Spacer(1, 4), _table(rows, (48, 26, 96))]
+
+    lm = analysis["landmarks"]
+    if lm is not None:
+        story.append(Paragraph("Landmark distances", h2))
+        if lm["rows"]:
+            rows = [["Distance", "First", "Second", "Difference", "Jitter", "Reading"]]
+            for r in lm["rows"]:
+                rows.append([r["name"], f"{r['reference_mm']:.1f} mm", f"{r['later_mm']:.1f} mm",
+                             f"{r['difference_mm']:+.1f} mm",
+                             "-" if r["jitter_mm"] is None else f"±{r['jitter_mm']:.1f} mm", p(r["note"], cell)])
+            story.append(_table(rows, (42, 22, 22, 24, 22, 38)))
+            story.append(p("Jitter here = twice the measured jitter of one scan (both scans can be off at once). "
+                           "A difference within it is not a change.", small))
+        if lm["note"]:
+            story.append(p(lm["note"], small))
+
+    story.append(Paragraph("Interpretation", h2))
+    story.append(p(interp["text"]))
+    story.append(p(f"Source of this paragraph: {interp['source']}." + (f" {interp['note']}" if interp["note"] else ""), small))
+
+    story.append(Paragraph("Limits", h2))
+    for text in limits(analysis) + list(analysis["notes"]):
+        story.append(Paragraph("&bull; " + escape(text), body))
+
+    SimpleDocTemplate(str(path), pagesize=A4, leftMargin=20 * mm, rightMargin=20 * mm, topMargin=16 * mm,
+                      bottomMargin=16 * mm, title="Face scan comparison report").build(story)
+    return path
+
+
+# ----------------------------------------------------------------------------
+# Command line
+# ----------------------------------------------------------------------------
+def run(ref_arg=None, later_arg=None, use_llm=None, out_pdf=None):
+    """Compare (or simulate) and write heatmap, PDF and summary. Returns (analysis, pdf path)."""
+    ref, ref_path = load_target(ref_arg)
+    if later_arg:
+        later, later_path = load_target(later_arg)
+        later_file, later_stem = later_path.name, later_path.stem
+    else:
+        later, later_file, later_stem = demo_later_scan(ref), f"{ref_path.name} with a simulated change", "demo"
+    out = out_dir_for(ref_path)
+    summary = out / "summary.json"
+    saved = json.loads(summary.read_text()) if summary.exists() else {}
+    lm = saved.get("landmarks", {})
+    analysis = compare_scans(
+        ref, later, ref_file=ref_path.name, later_file=later_file, scale=scale_of(ref_path),
+        simulated=not later_arg, heatmap_png=out / "m5_heatmap.png",
+        noise_floor_mm=saved.get("validation", {}).get("noise_floor_mm"),
+        landmark_jitter=lm.get("noise_floor_mm"), landmark_usable=lm.get("usable"))
+    interp = interpretation(analysis, use_llm)
+    pdf = write_pdf(analysis, interp, out_pdf or config.REPORTS_DIR / f"{ref_path.stem}_vs_{later_stem}.pdf")
+    update_summary(out, ref_path, ref, "report", {
+        "second_scan": later_file, "simulated": analysis["simulated"], "quality": analysis["quality"],
+        "alignment": analysis["alignment"], "change": analysis["change"],
+        "interpretation_source": interp["source"], "pdf": str(pdf)})
+    return analysis, pdf
+
+
+def main():
+    ap = argparse.ArgumentParser(description="Compare two scans and write the PDF report.")
+    ap.add_argument("first", nargs="?", help="first (reference) scan, prepared mesh (default: config.DEFAULT_MESH)")
+    ap.add_argument("second", nargs="?", help="second scan; left out = a simulated change of the first scan")
+    ap.add_argument("--no-llm", action="store_true", help="template text only, do not contact Ollama")
+    ap.add_argument("--out", help="PDF path (default: reports/<first>_vs_<second>.pdf)")
+    args = ap.parse_args()
+    analysis, pdf = run(args.first, args.second, use_llm=False if args.no_llm else None, out_pdf=args.out)
+    print(f"quality: {analysis['quality']['verdict'].upper()}")
+    for c in analysis["quality"]["checks"]:
+        print(f"  {c['verdict']:5s} {c['scan']:12s} {c['name']:14s} {c['reason']}")
+    if analysis["change"]:
+        for label in ("outward", "inward"):
+            c = analysis["change"][label]
+            print(f"largest {label} change: {c['mm']:.1f} mm {c['where']}")
+    print("saved", pdf)
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,169 @@
+"""Milestone 5 tests: the report writer.
+
+Layer 1 (template text + PDF) must work with nothing else installed or running. Layer 2 (local LLM) is
+tested with a fake text generator, so no test ever talks to Ollama or uses the GPU.
+"""
+
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+import numpy as np
+import open3d as o3d
+import pytest
+from scipy.spatial.transform import Rotation
+
+from src.ai.report import (compare_scans, demo_later_scan, facts, interpretation, numbers_in,
+                           validate_text, write_pdf)
+from src.core.mesh_io import clean_mesh, load_mesh
+
+
+def analysis(tmp_path=None, floor=0.6, compared=True):
+    """A hand-made analysis (the dict compare_scans returns), so these tests need no mesh."""
+    png = None
+    if tmp_path is not None:
+        png = tmp_path / "heat.png"
+        fig, ax = plt.subplots(figsize=(4, 2))
+        ax.plot([0, 1], [0, 1])
+        fig.savefig(png)
+        plt.close(fig)
+    scan = {"file": "a.ply", "n_triangles": 100000, "vertex_spacing_mm": 2.31, "scale_applied": 1.0}
+    change = {
+        "outward": {"mm": 2.9, "where": "near the right cheek", "above_floor": floor is not None and 2.9 > floor},
+        "inward": {"mm": 0.4, "where": "near the chin", "above_floor": floor is not None and 0.4 > floor},
+        "noise_floor_mm": floor,
+        "stats": {"mean_abs_mm": 0.18, "rms_mm": 0.24, "p95_abs_mm": 0.44, "frac_outward": 0.002,
+                  "frac_inward": 0.001, "valid_fraction": 1.0},
+        "heatmap_png": str(png) if png else None,
+    }
+    checks = [{"scan": "first scan", "name": "holes", "verdict": "pass", "value": 0.0, "unit": "%",
+               "reason": "no holes"},
+              {"scan": "both scans", "name": "alignment", "verdict": "pass" if compared else "fail",
+               "value": 0.23 if compared else None, "unit": "mm", "reason": "residual 0.23 mm"}]
+    return {
+        "reference": scan, "later": dict(scan, file="b.ply"), "simulated": True,
+        "quality": {"verdict": "pass" if compared else "fail", "checks": checks},
+        "alignment": {"rmse_mm": 0.23, "fitness": 1.0} if compared else None,
+        "change": change if compared else None,
+        "landmarks": {"rows": [{"name": "mouth width", "reference_mm": 41.2, "later_mm": 41.9,
+                                "difference_mm": 0.7, "jitter_mm": 2.0, "note": "within jitter"}],
+                      "note": None} if compared else None,
+        "notes": [],
+    }
+
+
+# ---- number validation ---------------------------------------------------------------------------
+def test_numbers_in_text():
+    assert numbers_in("2.9 mm outward, floor 0.6 mm; 12 points") == [2.9, 0.6, 12.0]
+    assert numbers_in("no numbers here") == []
+
+
+def test_validate_accepts_only_text_whose_numbers_are_in_the_facts():
+    f = facts(analysis())
+    ok, _ = validate_text("An outward change of 2.9 mm was measured near the right cheek.", f)
+    assert ok
+    ok, why = validate_text("An outward change of 3.5 mm was measured.", f)
+    assert not ok and "3.5" in why
+
+
+def test_validate_rejects_a_diagnosis_and_too_many_sentences():
+    f = facts(analysis())
+    ok, why = validate_text("The 2.9 mm change suggests a disease.", f)
+    assert not ok and "disease" in why
+    ok, why = validate_text("One. Two. Three. Four.", f)
+    assert not ok and "sentence" in why
+    assert not validate_text("   ", f)[0]
+
+
+# ---- interpretation: layer 1 and layer 2 ---------------------------------------------------------
+def test_template_sentence_says_what_is_above_the_noise_floor():
+    r = interpretation(analysis(), use_llm=False)
+    assert r["source"] == "template"
+    assert "2.9 mm near the right cheek, above the noise floor of 0.6 mm" in r["text"]
+    assert "0.4 mm near the chin, within the noise floor" in r["text"]
+
+
+def test_template_admits_a_missing_noise_floor_and_a_failed_alignment():
+    assert "no noise floor" in interpretation(analysis(floor=None), use_llm=False)["text"]
+    r = interpretation(analysis(compared=False), use_llm=False)
+    assert "could not be compared" in r["text"] and "fail" in r["text"]
+
+
+def test_good_llm_text_is_used():
+    calls = []
+
+    def fake(model, prompt):
+        calls.append((model, prompt))
+        return "The scan shows a 2.9 mm outward change near the right cheek, above the 0.6 mm noise floor."
+
+    r = interpretation(analysis(), use_llm=True, generate=fake)
+    assert r["text"].startswith("The scan shows") and "local LLM" in r["source"]
+    assert len(calls) == 1 and "2.9" in calls[0][1]                  # the prompt carried the numbers
+
+
+def test_llm_text_with_a_wrong_number_is_discarded():
+    r = interpretation(analysis(), use_llm=True, generate=lambda model, prompt: "A change of 4.2 mm was found.")
+    assert r["source"] == "template" and "4.2" not in r["text"]
+    assert "discarded" in r["note"]
+
+
+def test_no_ollama_falls_back_to_the_template_and_says_so():
+    def down(model, prompt):
+        raise ConnectionError("connection refused")
+
+    r = interpretation(analysis(), use_llm=True, generate=down)
+    assert r["source"] == "template" and "2.9 mm" in r["text"]
+    assert "not available" in r["note"]
+
+
+def test_llm_is_not_called_when_switched_off():
+    def boom(model, prompt):
+        raise AssertionError("must not be called")
+
+    assert interpretation(analysis(), use_llm=False, generate=boom)["source"] == "template"
+
+
+# ---- PDF -----------------------------------------------------------------------------------------
+def test_pdf_is_written(tmp_path):
+    a = analysis(tmp_path)
+    pdf = write_pdf(a, interpretation(a, use_llm=False), tmp_path / "r.pdf")
+    data = pdf.read_bytes()
+    assert data.startswith(b"%PDF") and len(data) > 3000
+
+
+def test_pdf_is_written_even_when_the_scans_could_not_be_compared(tmp_path):
+    a = analysis(compared=False)
+    pdf = write_pdf(a, interpretation(a, use_llm=False), tmp_path / "fail.pdf")
+    assert pdf.read_bytes().startswith(b"%PDF")
+
+
+# ---- whole pipeline on the real head (skipped when the private mesh is missing) -------------------
+@pytest.fixture(scope="module")
+def head():
+    return clean_mesh(load_mesh())
+
+
+def test_demo_comparison_finds_the_simulated_changes(head, tmp_path):
+    """Demo later scan = the head with +3 mm on the subject's right cheek and -2 mm on the left.
+
+    The size is read from the field averaged over a ~7 mm patch (so it can be compared with the noise
+    floor), which reads a 20 mm wide cosine bump about 16% low: 3 mm -> ~2.5 mm, 2 mm -> ~1.7 mm."""
+    png = tmp_path / "m5.png"
+    a = compare_scans(head, demo_later_scan(head), heatmap_png=png, noise_floor_mm=0.62)
+    assert a["quality"]["verdict"] == "pass", a["quality"]["checks"]
+    out, inw = a["change"]["outward"], a["change"]["inward"]
+    assert out["mm"] == pytest.approx(2.5, abs=0.3) and "right cheek" in out["where"] and out["above_floor"]
+    assert inw["mm"] == pytest.approx(1.7, abs=0.3) and "left cheek" in inw["where"] and inw["above_floor"]
+    assert png.exists()
+    pdf = write_pdf(a, interpretation(a, use_llm=False), tmp_path / "demo.pdf")
+    assert pdf.stat().st_size > 20000                                # the heatmap picture is inside
+
+
+def test_scans_that_do_not_line_up_give_a_fail_report(head):
+    turned = o3d.geometry.TriangleMesh(head)
+    T = np.eye(4)
+    T[:3, :3] = Rotation.from_euler("x", 90, degrees=True).as_matrix()
+    turned.transform(T)
+    a = compare_scans(head, turned)
+    assert a["quality"]["verdict"] == "fail" and a["change"] is None
+    align = next(c for c in a["quality"]["checks"] if c["name"] == "alignment")
+    assert align["verdict"] == "fail" and "alignment failed" in align["reason"]
