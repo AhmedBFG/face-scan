@@ -14,3 +14,7 @@ pytest
 reportlab
 jinja2
 ollama
+
+# Anomaly detector (milestone 7b). CPU build is enough (the model is tiny):
+#   pip install torch --index-url https://download.pytorch.org/whl/cpu
+torch

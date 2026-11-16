@@ -17,7 +17,7 @@ All code uses millimeters and the project venv (`face3d`, Python 3.11).
 | 5. Scan quality check and PDF report | done (see below) |
 | 6. Open3D demo viewer | done (see below) |
 | 7a. History tracker and identity check (stretch) | done (see below) |
-| 7b. Anomaly detector (stretch) | todo |
+| 7b. Anomaly detector (stretch) | done (see below): the simple baseline is better |
 
 ## Milestone 1: ICP alignment
 
@@ -390,8 +390,65 @@ The figure shows the 112x112 crop of each head that goes into the network, the c
 scan with its similarity, and the similarity between the heads. Look at the crops first: they must be
 upright with the eyes on one level, otherwise the template points are wrong.
 
+## Milestone 7b: anomaly detector (stretch)
+
+What it does: trains a small autoencoder on what "nothing changed" looks like and compares it honestly with
+the simple baseline the rest of the project uses. **Result: the baseline is better. The autoencoder is not
+used anywhere else in the pipeline.** `src/ai/anomaly.py` (`PatchGrid`, `AutoEncoder`, `train`, `scores`,
+`leave_one_out`), `src/viewer/anomaly_figure.py`; settings in `ANOMALY` in `config.py`.
+
+```powershell
+face3d\Scripts\python.exe -m pip install torch --index-url https://download.pytorch.org/whl/cpu   # once
+face3d\Scripts\python.exe -m src.viewer.anomaly_figure     # results/anomaly/m7_anomaly.png (about 1 min, CPU)
+```
+
+How it works:
+
+- **Patch.** A 5x5 "picture" of the signed-distance map around one point of the head, 30 mm across, laid on
+  the surface. 4000 patches per scan.
+- **Autoencoder.** A network 25 -> 16 -> 4 -> 16 -> 25 that must squeeze a patch through 4 numbers and
+  rebuild it. It is trained only on patches of scans where nothing changed (simulated noise, motion and the
+  alignment leftover).
+- **Score.** How badly a patch is rebuilt. A real change is something the network never saw, so it should
+  come back wrong.
+- **Baseline.** The strongest value of the smoothed distance map against the noise floor (milestone 3).
+
+Why these choices:
+
+- **Patches of the change map, not of the face shape.** There are three heads; a network of face shape needs
+  thousands, and a smooth swelling looks like normal skin. "No change" can be simulated in any amount.
+- **Leave one head out.** Each head is judged by a network trained on the other two, so it never saw the
+  head it is tested on.
+- **Same rule for both alarm limits**: the largest value over the same 20 no-change scans of that head. Both
+  methods then look at the same 48 bump scans and 20 new no-change scans.
+- **PyTorch, CPU build.** The network has about 1000 weights and trains in seconds; the GPU is not used, so
+  it cannot clash with Ollama or the viewer.
+
+Bumps found (of 12 per height), baseline / autoencoder:
+
+| head | 1 mm | 2 mm | 3 mm | 5 mm | false alarms in 20 no-change scans |
+|---|---|---|---|---|---|
+| `female_head_mm` | 12 / 0 | 12 / 12 | 12 / 12 | 12 / 12 | 2 / 2 |
+| `head_mm` | 12 / 0 | 12 / 12 | 12 / 12 | 12 / 12 | 0 / 0 |
+| `ten24_head_mm` | 7 / 1 | 11 / 12 | 12 / 12 | 12 / 12 | 0 / 6 |
+
+Which one is better: the baseline. It finds 1 mm bumps the autoencoder misses (31 of 36 against 1 of 36),
+they are equal from 2 mm up (one scan apart), and on the coarse `ten24` mesh the autoencoder raised 6 false
+alarms in 20 scans against 0. The baseline also tells outward from inward; the autoencoder gives no direction.
+
+A likely reason (not tested): the autoencoder's score is mostly the noise it cannot rebuild, pixel by pixel,
+while the baseline averages 30 vertices and so removes most of that noise before it looks. A 1 mm bump then
+stands out of the baseline's 0.5-0.6 mm floor but not out of the autoencoder's.
+
 ## Known limits (for the report)
 
+- **The anomaly comparison is one configuration on simulated scans.** One patch size, one network size, one
+  random seed, three heads, round bumps, independent noise per vertex. The network was not tuned to try to
+  win, so "the baseline is better" holds for this setup and is not a general statement about autoencoders.
+  The baseline has to get the direction of the change right and the autoencoder does not, which if anything
+  favours the autoencoder.
+- **A noise floor from 20 scans is not a ceiling.** On `female_head_mm` both methods raised 2 false alarms in
+  20 fresh no-change scans: about 1 scan in 10 exceeded a limit set as the largest of 20 earlier ones.
 - **The identity check is weak evidence.** ArcFace was trained on photos; the renders have no skin texture,
   eyes or hair. Different heads score up to 0.55 here, where different people in photos usually score below
   about 0.3, so untextured faces look much more alike to it. The "same person" pairs are the same mesh with

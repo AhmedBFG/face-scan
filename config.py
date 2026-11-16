@@ -343,3 +343,28 @@ IDENTITY = {
     # without skin texture look much more alike, so the margin is small. Three heads only. TUNE.
     "min_similarity": 0.68,
 }
+
+# ----------------------------------------------------------------------------
+# Anomaly detector (milestone 7b, src/ai/anomaly.py)
+# ----------------------------------------------------------------------------
+ANOMALY = {
+    # A patch is a small square "picture" of the signed-distance map around one point of the head,
+    # laid on the surface: `cells` x `cells` pixels over +-patch_radius_mm. 15 mm is smaller than the
+    # 20 mm test bump (so a bump fills a patch) and 6 mm pixels hold 2-7 vertices on the three heads
+    # (vertex spacing 2.3-3.9 mm), enough to average single-vertex noise. TUNE.
+    "patch_radius_mm": 15.0,
+    "cells": 5,
+    "max_neighbours": 400,          # vertices looked at per patch (a dense mesh has ~260 in reach)
+    "centres_per_head": 4000,       # patches per scan, spread over the head: a few mm apart
+    # The autoencoder: 25 numbers -> 16 -> 4 -> 16 -> 25. The narrow middle (4) is the point: it can
+    # only pass on a few smooth patterns, so whatever it was not trained on comes back wrong.
+    "hidden": 16,
+    "bottleneck": 4,
+    "epochs": 30,
+    "batch_size": 512,
+    "learning_rate": 1e-3,
+    # Simulated scans per head (same noise and motion as SYNTHETIC):
+    "calibration_scans": 20,        # no change: training data, and they set this head's alarm limits
+    "false_alarm_scans": 20,        # no change, never seen before: how often does each method cry wolf?
+    "random_seed": 7,
+}

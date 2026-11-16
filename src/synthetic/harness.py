@@ -156,7 +156,7 @@ class Harness:
         return np.where(den > 0, num / np.maximum(den, 1e-9), 0.0)
 
     # --- one simulated scan ------------------------------------------------
-    def _scan(self, changes, rng):
+    def scan(self, changes, rng):
         """Simulated later scan -> (signed distance per vertex after alignment, alignment rmse)."""
         later = apply_changes(self.ref, changes) if changes else o3d.geometry.TriangleMesh(self.ref)
         noise = rng.normal(0.0, self.cfg["sensor_noise_mm"], self.v.shape)
@@ -169,7 +169,7 @@ class Harness:
         return signed_distance(later, self.ref).signed_mm, align.rmse_mm
 
     # --- measuring ---------------------------------------------------------
-    def _strongest(self, d):
+    def strongest(self, d):
         """(index, smoothed value) of the strongest change on the head."""
         s = self.smooth(d)
         i = int(np.argmax(np.where(self.head, np.abs(s), -1.0)))
@@ -203,8 +203,8 @@ class Harness:
         # 1. no-change case: what does the pipeline report when nothing changed?
         peaks, p95s = [], []
         for k in range(noise_repeats):
-            d, _ = self._scan([], np.random.default_rng(next(seeds)))
-            _, peak = self._strongest(d)
+            d, _ = self.scan([], np.random.default_rng(next(seeds)))
+            _, peak = self.strongest(d)
             peaks.append(abs(peak))
             p95s.append(float(np.nanpercentile(np.abs(d[self.head]), 95)))
             done += 1
@@ -217,8 +217,8 @@ class Harness:
         for name, centre in sites.items():
             for h in heights:
                 for r in range(trials):
-                    d, rmse = self._scan([(centre, radius, h)], np.random.default_rng(next(seeds)))
-                    i, peak = self._strongest(d)
+                    d, rmse = self.scan([(centre, radius, h)], np.random.default_rng(next(seeds)))
+                    i, peak = self.strongest(d)
                     found_centre = self.v[i]
                     loc = float(np.linalg.norm(found_centre - centre))
                     t = Trial(site=name, height_mm=float(h), repeat=r, in_stable=bool(in_stable.get(name, False)),
