@@ -392,7 +392,8 @@ QUALITY_LEARNED = {
     "hole_mm": (5.0, 60.0),
     "hole_share": 0.5,
     # The "truth" a scan is labelled with. A scan is usable when its noise is at most what the
-    # validation assumed plus a third (0.3 -> 0.4 mm) and no hole is wider than a test bump (22 mm).
+    # validation assumed plus a third (0.3 -> 0.4 mm) and no hole is wider than 22 mm (the hole at
+    # which the holes rule starts to warn on a ~200,000 mm2 bust, see QUALITY).
     # These are the same two ideas QUALITY's warn limits were derived from, so the comparison is
     # partly circular: the rules are judged against the reasoning that made them. Said in the README.
     "usable_noise_mm": 0.4,

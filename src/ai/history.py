@@ -2,7 +2,8 @@
 show how the change developed over time.
 
     face3d\\Scripts\\python.exe -m src.ai.report first_mm.ply later_mm.ply --subject anna --date 2026-11-16
-    face3d\\Scripts\\python.exe -m src.ai.history anna          # table + results/history_anna.png + trend paragraph
+    face3d\\Scripts\\python.exe -m src.ai.history anna          # table + results/history_anna.png + trend sentence
+    face3d\\Scripts\\python.exe -m src.ai.history anna --llm    # the local LLM may rewrite the trend sentence
     face3d\\Scripts\\python.exe -m src.ai.history --demo        # simulated series on head_mm.ply (~1 min)
 
 Storage: one JSON file per person, data/history/<subject>.json (config.HISTORY). JSON and not SQLite
@@ -179,8 +180,10 @@ def trend_paragraph(history, use_llm=None, generate=None):
     numbers it was given (report.llm_paragraph). The model gets the numbers WITHOUT dates and scan
     numbers: every extra number in the facts is one more number the check would let through.
 
-    Limits: the check cannot tell whether numbers are used in the right ORDER ("from 2.9 to 0.4" would
-    pass), so this paragraph is weaker evidence than the table next to it. The largest change of each
+    Limits: the check sees numbers, not claims. In the first real run the model wrote that a 0.4 mm
+    change was "above the noise floor of 0.6 mm" and named a place for a scan it had no place for;
+    every number was right, so the text passed. That is why the model is OFF by default here (--llm
+    turns it on) and why its text must be read against the table. The largest change of each
     scan may sit at a different place; only the place of the latest scan is named. With fewer than two
     compared scans there is no series and the model is not asked."""
     from src.ai.report import llm_paragraph        # imported here: report imports this module
@@ -197,20 +200,24 @@ def trend_paragraph(history, use_llm=None, generate=None):
     floor = last["noise_floor_mm"]
     above = sum(e["outward"]["above_floor"] or e["inward"]["above_floor"] for e in done)
 
-    def judged(c):
-        return "noise floor unknown" if floor is None else ("above" if c["above_floor"] else "within") + " the noise floor"
+    def judged(e, label):
+        if e["noise_floor_mm"] is None:
+            return "noise floor unknown"
+        return ("above" if e[label]["above_floor"] else "within") + " the noise floor"
 
     template = (f"Over {len(done)} later scans ({first['when']} to {last['when']}) the largest outward change "
                 f"went from {first['outward']['mm']:.1f} mm to {last['outward']['mm']:.1f} mm "
-                f"({last['outward']['where']}, {judged(last['outward'])}) and the largest inward change from "
+                f"({last['outward']['where']}, {judged(last, 'outward')}) and the largest inward change from "
                 f"{first['inward']['mm']:.1f} mm to {last['inward']['mm']:.1f} mm ({last['inward']['where']}, "
-                f"{judged(last['inward'])}). {above} of {len(done)} scans showed a change above the noise floor."
+                f"{judged(last, 'inward')}). {above} of {len(done)} scans showed a change above the noise floor."
                 + gap)
     fact_lines = [f"later scans compared: {len(done)}"]
     for label in ("outward", "inward"):
-        series = ", ".join(f"{e[label]['mm']:.1f}" for e in done)
-        fact_lines.append(f"largest {label} change of each scan in mm, oldest first: {series}")
-        fact_lines.append(f"latest {label} change: {last[label]['where']} ({judged(last[label])})")
+        # every value carries its own verdict: given the bare numbers, the model called all of them
+        # "above the noise floor", and the number check cannot catch that
+        series = ", ".join(f"{e[label]['mm']:.1f} mm ({judged(e, label)})" for e in done)
+        fact_lines.append(f"largest {label} change of each scan, oldest first: {series}")
+        fact_lines.append(f"place of the latest {label} change only: {last[label]['where']}")
     fact_lines.append("noise floor: not measured" if floor is None else f"noise floor: {floor:.1f} mm")
     fact_lines.append(f"scans with a change above the noise floor: {above} of {len(done)}")
     return llm_paragraph(template, fact_lines, "describes how a face changed over several 3D scans", use_llm, generate)
@@ -244,7 +251,8 @@ def main():
     ap.add_argument("subject", nargs="?", help="name used with src.ai.report --subject")
     ap.add_argument("--demo", action="store_true", help="simulated series instead of a saved history")
     ap.add_argument("--mesh", help="mesh for --demo (default: config.DEFAULT_MESH)")
-    ap.add_argument("--no-llm", action="store_true", help="fixed trend sentence only, do not contact Ollama")
+    ap.add_argument("--llm", action="store_true", help="let the local LLM rewrite the trend sentence (its numbers "
+                                                       "are checked, its claims cannot be: read it against the table)")
     args = ap.parse_args()
     if args.demo:
         history, png = demo_history(args.mesh)
@@ -258,7 +266,7 @@ def main():
     print(f"{history['subject']}: {len(history['entries'])} entries against {history['reference']}")
     print("\n".join(table(history)))
     print("saved", save_trend(history, png))
-    trend = trend_paragraph(history, use_llm=False if args.no_llm else None)      # after the figure: the LLM is slow
+    trend = trend_paragraph(history, use_llm=args.llm)      # after the figure: the LLM is slow
     print(f"\n{trend['text']}\n(source: {trend['source']}." + (f" {trend['note']})" if trend["note"] else ")"))
 
 

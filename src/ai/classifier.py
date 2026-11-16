@@ -27,7 +27,8 @@ class SmallClassifier:
         cfg = config.CLASSIFIER
         torch.manual_seed(cfg["random_seed"] if seed is None else seed)
         x = np.asarray(x, dtype=float)
-        self.mean, self.std = x.mean(axis=0), x.std(axis=0) + 1e-9
+        self.mean, self.std = x.mean(axis=0), x.std(axis=0)
+        self.std[self.std == 0] = 1.0      # a feature that never varied in training must not blow up later
         inputs = self._scaled(x)
         target = torch.as_tensor([self.classes.index(label) for label in labels])
         self.net = torch.nn.Sequential(torch.nn.Linear(x.shape[1], cfg["hidden"]), torch.nn.Tanh(),

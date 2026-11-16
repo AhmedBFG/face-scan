@@ -351,11 +351,17 @@ noise floor 0.62 mm): the largest outward change read 0.4 (inside the noise band
 inward change stayed inside the noise band at every visit, as it should.
 
 **Trend paragraph (milestone 8).** `src.ai.history` also prints a short description of the series
-(`trend_paragraph`). It has the same two layers as the report: a fixed sentence from the stored numbers, which
-the local LLM may rewrite; the LLM's text is kept only if every number in it is one of the numbers it was
-given. Add `--no-llm` for the fixed sentence only. The model gets the numbers without dates and scan numbers,
-because every extra number in the facts is one more number the check would let through. Tested with a fake
-text generator only; it has not been run against the real Ollama model yet.
+(`trend_paragraph`): a fixed sentence built from the stored numbers. With `--llm` the local LLM may rewrite
+it; its text is kept only if every number in it is one of the numbers it was given. The model gets the
+numbers without dates and scan numbers, because every extra number in the facts is one more number the check
+would let through.
+
+The LLM is **off by default here**, unlike in the report, because of what the first real run (`qwen2.5:3b`,
+the demo series) showed: the model wrote that all four outward changes, including the 0.4 mm one, were "above
+the noise floor of 0.6 mm", and named a place for a scan it had been given no place for. Every number was
+right, so the text passed the check. The facts now carry a verdict with every value ("0.4 mm (within the
+noise floor)"), and the second run was correct, but one correct run proves nothing: read the LLM's paragraph
+against the table.
 
 ### Identity check (ArcFace)
 
@@ -523,9 +529,16 @@ The label describes a shape and never a cause: "broad change" is not "swelling".
 - **The change-type classes are exactly the four things that were simulated.** A real change that is none of
   them (two changes at once, a different expression, hair) still gets one of the four labels. Changes
   started at 2 mm.
-- **The trend paragraph's number check cannot see order.** "From 2.9 to 0.4 mm" passes when both numbers
-  are in the facts, so the paragraph is weaker evidence than the table. The largest change of each scan may
-  sit at a different place; only the place of the latest scan is named.
+- **The number check on LLM text sees numbers, not claims.** A sentence with the right numbers and a wrong
+  statement passes: this happened in the trend paragraph's first real run (see milestone 7a). The same check
+  guards the report's interpretation paragraph, whose facts are shorter (two changes, one noise floor), but
+  the weakness is the same. The fixed sentences are the reliable layer. The largest change of each scan in
+  a history may sit at a different place; only the place of the latest scan is named.
+- **The noise rule was calibrated on two dense meshes and reads the coarse one differently.** On
+  `ten24_head_mm` (3.9 mm point spacing) the clean roughness is 0.14 mm, not 0.04-0.06, and roughness grows
+  by about 0.87 x the noise, not 0.74. So the rule warns from about 0.35 mm of noise instead of 0.4 mm; this
+  explains 5 of the rules' 6 wrong verdicts on that head in the learned-checker comparison. The sixth was a
+  47 mm hole that merged with the open edge of the scan and was seen by neither method.
 
 - **The anomaly comparison is one configuration on simulated scans.** One patch size, one network size, one
   random seed, three heads, round bumps, independent noise per vertex. The network was not tuned to try to
