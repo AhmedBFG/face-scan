@@ -336,7 +336,11 @@ Why these choices:
   opened and checked by hand.
 - **One baseline per history.** Every entry is a later scan against the same first scan; an entry measured
   against a different first scan is refused, because the numbers would not form one series.
-- **Analysing the same later scan again replaces its entry**, so a re-run never doubles a point.
+- **Analysing the same later scan again with the same date replaces its entry**, so a re-run does not double
+  a point. The date is part of the rule so that two visits whose files share a name can never overwrite each
+  other; pass `--date` when a report is re-run on another day.
+- **A refused entry stops before the comparison** (bad subject name, bad date, different first scan), not
+  after the PDF has been written.
 - **A failed comparison is kept** and drawn as a cross, so a missing visit is visible instead of silently gone.
 - **Landmark distances marked "not usable" by the report are left out** (on `head_mm.ply` nose-to-chin jitters
   by about 35 mm under the beard and would swamp the picture).
@@ -378,6 +382,14 @@ Measured on the three prepared heads (`head_mm`, `female_head_mm`, `ten24_head_m
 
 `min_similarity = 0.68` is the middle of the gap.
 
+```powershell
+face3d\Scripts\python.exe -m src.viewer.identity_figure     # results/identity.png (every data\*_mm.ply)
+```
+
+The figure shows the 112x112 crop of each head that goes into the network, the crop of a simulated second
+scan with its similarity, and the similarity between the heads. Look at the crops first: they must be
+upright with the eyes on one level, otherwise the template points are wrong.
+
 ## Known limits (for the report)
 
 - **The identity check is weak evidence.** ArcFace was trained on photos; the renders have no skin texture,
@@ -404,7 +416,8 @@ Measured on the three prepared heads (`head_mm`, `female_head_mm`, `ten24_head_m
   rule cannot see noise a scanner app has already smoothed away, and it reads real fine detail (hair, beard)
   as noise. A single hole wider than 95 mm in an otherwise closed mesh is mistaken for the scan's edge.
 - **The local language model was not run for the results above** (`--no-llm`); layer 2 is tested with a fake
-  model only. Whether `qwen2.5:3b` writes text that passes the number check is untested.
+  model only. `qwen2.5:3b` was run once since (on `ten24_head_mm.ply`) and its text passed the number check;
+  one run says nothing about how often it passes.
 - **Landmark differences in the report are judged against twice the single-scan jitter** (both scans can be
   off at once). In the demo the mouth width differed by 3.2 mm although the mouth was not changed.
 - **Distance is to the NEAREST surface point**, not along a fixed direction. It

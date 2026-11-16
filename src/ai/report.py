@@ -4,7 +4,8 @@
     face3d\\Scripts\\python.exe -m src.ai.report data\\female_head_mm.ply --no-llm
     face3d\\Scripts\\python.exe -m src.ai.report data\\scan1_mm.ply data\\scan2_mm.ply
 
-With ONE mesh the second scan is simulated (the same mesh with a known swelling and dent, noise and
+Add --subject NAME (and --date YYYY-MM-DD) to also store the comparison in that person's history
+(src/ai/history.py). With ONE mesh the second scan is simulated (the same mesh with a known swelling and dent, noise and
 motion), because real repeat scans do not exist yet; the report says so. With TWO meshes the second
 is compared against the first. Output: reports/<first>_vs_<second>.pdf (git-ignored: it shows a face),
 results/<first>/m5_heatmap.png and the "report" section of results/<first>/summary.json.
@@ -398,7 +399,8 @@ def write_pdf(analysis, interp, path):
 
     q = analysis["quality"]
     story.append(Paragraph(f'Scan quality: <font color="{VERDICT_COLOR[q["verdict"]]}">{q["verdict"].upper()}</font>', h2))
-    story.append(p("Rule-based checks. The overall verdict is the worst single one.", small))
+    story.append(p("Rule-based checks. The overall verdict is the worst single one. The identity line, when "
+                   "present, comes from a face recognition model and can only warn.", small))
     rows = [["Scan", "Check", "Verdict", "Why"]]
     rows += [[c["scan"], c["name"], verdict(c["verdict"]), p(c["reason"], cell)] for c in q["checks"]]
     story.append(_table(rows, (24, 26, 16, 104)))
@@ -466,6 +468,8 @@ def run(ref_arg=None, later_arg=None, use_llm=None, out_pdf=None, subject=None, 
     With `subject` the comparison is also added to that person's history (src/ai/history.py), dated
     `when` (YYYY-MM-DD, the day of the second scan; default today)."""
     ref, ref_path = load_target(ref_arg)
+    if subject:
+        history.open_history(subject, ref_path.name, when)     # a refused entry stops here, before the work
     if later_arg:
         later, later_path = load_target(later_arg)
         later_file, later_stem = later_path.name, later_path.stem
@@ -503,8 +507,8 @@ def main():
     try:
         analysis, pdf = run(args.first, args.second, use_llm=False if args.no_llm else None, out_pdf=args.out,
                             subject=args.subject, when=args.date)
-    except ValueError as e:                      # bad subject name / date, or a different first scan
-        raise SystemExit(f"history not updated: {e}")
+    except history.HistoryError as e:            # bad subject name / date, or a different first scan
+        raise SystemExit(f"nothing was done, the history refused the entry: {e}")
     print(f"quality: {analysis['quality']['verdict'].upper()}")
     for c in analysis["quality"]["checks"]:
         print(f"  {c['verdict']:5s} {c['scan']:12s} {c['name']:14s} {c['reason']}")

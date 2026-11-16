@@ -25,14 +25,16 @@ def test_entries_are_kept_in_date_order_and_a_repeated_scan_is_replaced():
     january["landmarks"]["rows"].append({"name": "nose to chin", "difference_mm": -35.0,
                                          "note": "not usable on this mesh (jitter too large)"})
     history.add_entry("anna", january, "2026-01-01")                        # the unusable distance is dropped
-    h = history.add_entry("anna", scan("march.ply"), "2026-03-02")          # analysed again: replaces
+    h = history.add_entry("anna", scan("march.ply"), "2026-03-01")          # analysed again: replaces
     assert [(e["when"], e["second_scan"]) for e in h["entries"]] == [("2026-01-01", "january.ply"),
-                                                                     ("2026-03-02", "march.ply")]
+                                                                     ("2026-03-01", "march.ply")]
     assert history.load("anna") == h                                        # what was saved is what comes back
     e = h["entries"][0]
     assert e["outward"] == {"mm": 2.9, "where": "near the right cheek", "above_floor": True}
     assert e["landmark_difference_mm"] == {"mouth width": 0.7}
     assert history.load("nobody") is None
+    # another visit whose file happens to have the same name is kept, never overwritten
+    assert len(history.add_entry("anna", scan("march.ply"), "2026-05-01")["entries"]) == 3
 
 
 def test_a_different_first_scan_or_a_bad_name_is_refused():
@@ -42,6 +44,8 @@ def test_a_different_first_scan_or_a_bad_name_is_refused():
     with pytest.raises(ValueError, match="different first scans"):
         history.add_entry("anna", other, "2026-02-01")
     assert len(history.load("anna")["entries"]) == 1                        # the refused entry was not saved
+    with pytest.raises(history.HistoryError, match="different first scans"):        # the early check of report.run
+        history.open_history("anna", "another_first_scan.ply")
     for bad in ("..\\x", "a/b", "", None):
         with pytest.raises(ValueError, match="subject name"):
             history.add_entry(bad, scan("b.ply"))

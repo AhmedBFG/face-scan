@@ -12,7 +12,9 @@ measurements of a person and must never be committed.
 
 Every entry is one comparison of a later scan against the SAME first scan (the baseline). Only then
 do the numbers form a series: a history refuses an entry measured against a different first scan.
-Analysing the same later scan again replaces its entry instead of adding a second one.
+Analysing the same later scan again with the same date replaces its entry instead of adding a second
+one. The date is part of the rule on purpose: two visits whose files happen to share a name must never
+overwrite each other. So pass --date when a report is re-run on another day, or the point is doubled.
 
 Limits: the tracker stores numbers, never meshes or pictures. The subject name is whatever was typed; the
 identity check (src/ai/identity.py) only flags an entry whose face does not look like the first scan's.
@@ -35,19 +37,43 @@ import config
 from src.viewer import plotting as P
 
 
+class HistoryError(ValueError):
+    """An entry was refused: bad subject name, bad date, or a different first scan."""
+
+
 def history_path(subject):
     """data/history/<subject>.json. The name becomes a file name, so only letters, digits, - and _
     are allowed (a name like '..\\\\x' must not be able to write outside the folder)."""
     if not re.fullmatch(r"[A-Za-z0-9_-]+", subject or ""):
-        raise ValueError(f"subject name {subject!r}: use only letters, digits, '-' and '_'")
+        raise HistoryError(f"subject name {subject!r}: use only letters, digits, '-' and '_'")
     return config.HISTORY["dir"] / f"{subject}.json"
+
+
+def scan_date(when=None):
+    """`when` as YYYY-MM-DD (default: today)."""
+    try:
+        return date.fromisoformat(when).isoformat() if when else date.today().isoformat()
+    except (TypeError, ValueError):
+        raise HistoryError(f"date {when!r}: write it as YYYY-MM-DD") from None
+
+
+def open_history(subject, reference, when=None):
+    """The person's history (a new, empty one if there is none), after every check that can refuse an
+    entry. report.run calls it BEFORE the comparison, so a typing mistake stops at once and not after
+    the PDF has been written."""
+    scan_date(when)
+    history = load(subject) or {"subject": subject, "reference": reference, "entries": []}
+    if history["reference"] != reference:
+        raise HistoryError(f"the history of {subject!r} is measured against {history['reference']}, not "
+                           f"{reference}: changes against different first scans cannot be put in one series")
+    return history
 
 
 def entry_from(analysis, when=None):
     """The few numbers of one comparison (the dict report.compare_scans returns) worth keeping.
     `when` is the date of the SECOND scan as YYYY-MM-DD (default: today); it is what the time axis
     shows, so pass the scan date when the report is written later."""
-    when = date.fromisoformat(when).isoformat() if when else date.today().isoformat()
+    when = scan_date(when)
     change, lm = analysis["change"], analysis["landmarks"]
     face = next((c for c in analysis["quality"]["checks"] if c["name"] == "identity"), None)
     return {
@@ -80,14 +106,10 @@ def load(subject):
 
 def add_entry(subject, analysis, when=None):
     """Add one comparison to the person's history and save it. Returns the history."""
-    reference = analysis["reference"]["file"]
-    history = load(subject) or {"subject": subject, "reference": reference, "entries": []}
-    if history["reference"] != reference:
-        raise ValueError(f"the history of {subject!r} is measured against {history['reference']}, not "
-                         f"{reference}: changes against different first scans cannot be put in one series")
+    history = open_history(subject, analysis["reference"]["file"], when)
     entry = entry_from(analysis, when)
-    history["entries"] = sorted([e for e in history["entries"] if e["second_scan"] != entry["second_scan"]]
-                                + [entry], key=lambda e: e["when"])
+    same = lambda e: (e["second_scan"], e["when"]) == (entry["second_scan"], entry["when"])
+    history["entries"] = sorted([e for e in history["entries"] if not same(e)] + [entry], key=lambda e: e["when"])
     f = history_path(subject)
     f.parent.mkdir(parents=True, exist_ok=True)
     tmp = f.with_suffix(".tmp")
