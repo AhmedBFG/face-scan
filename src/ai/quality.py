@@ -180,6 +180,20 @@ def check_alignment(rmse_mm=None, error=None, scan="both scans"):
     return _check(scan, "alignment", verdict, round(rmse_mm, 3), "mm", reason)
 
 
+def check_identity(similarity, scan="both scans"):
+    """The face recognition similarity of the two scans (src/ai/identity.py) as a check. It can only
+    warn, never fail: on untextured renders it is weak evidence, and a comparison of the right person
+    must not be thrown away because of it."""
+    limit = config.IDENTITY["min_similarity"]
+    if similarity >= limit:
+        return _check(scan, "identity", "pass", round(similarity, 3), "",
+                      f"the two faces look like the same person to the face recognition model "
+                      f"(similarity {similarity:.2f}, warn below {limit:g}); weak evidence, not proof")
+    return _check(scan, "identity", "warn", round(similarity, 3), "",
+                  f"the two faces do NOT look like the same person to the face recognition model "
+                  f"(similarity {similarity:.2f}, warn below {limit:g}); check that both scans are of one person")
+
+
 def overall_verdict(checks):
     """The worst verdict among the checks."""
     return max((c["verdict"] for c in checks), key=ORDER.index)

@@ -43,8 +43,8 @@ from reportlab.lib.utils import ImageReader
 from reportlab.platypus import Image, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
 import config
-from src.ai import history
-from src.ai.quality import check_alignment, check_scan, overall_verdict
+from src.ai import history, identity
+from src.ai.quality import check_alignment, check_identity, check_scan, overall_verdict
 from src.core.alignment import icp_align
 from src.core.distance import distance_colors, signed_distance
 from src.core.mesh_io import mesh_stats
@@ -126,19 +126,25 @@ def measure_change(ref, aligned, floor, heatmap_png):
 
 
 def _landmark_table(ref, aligned, jitter, usable):
-    """Landmark distances of both scans side by side: ({rows, note}). Any problem (no model file, no
-    face found) becomes the note instead of an error: the report must still be written."""
+    """Landmark distances of both scans side by side, and the identity check that uses the same two
+    front renders: ({rows, note}, face). `face` is {"similarity": x}, {"note": why it was not run} or
+    None when no face was found. Any problem (no model file, no face found) becomes a note instead of
+    an error: the report must still be written."""
     try:
         detector = LandmarkDetector()
     except LandmarkError as e:
-        return {"rows": [], "note": f"Landmark distances were not measured: {e}"}
+        return {"rows": [], "note": f"Landmark distances were not measured: {e}"}, None
     try:
-        a = landmark_metrics(detector.detect(ref).points)
-        b = landmark_metrics(detector.detect(aligned).points)
+        first, second = detector.detect(ref), detector.detect(aligned)
     except LandmarkError as e:
-        return {"rows": [], "note": f"Landmark distances were not measured: {e}"}
+        return {"rows": [], "note": f"Landmark distances were not measured: {e}"}, None
     finally:
         detector.close()
+    a, b = landmark_metrics(first.points), landmark_metrics(second.points)
+    try:
+        face = {"similarity": identity.similarity(first, second)}
+    except identity.IdentityError as e:
+        face = {"note": f"The identity check was not run: {e}"}
     rows = []
     for name in a:
         # the measured jitter is how far ONE scan strays from the true value; a difference between two
@@ -154,7 +160,7 @@ def _landmark_table(ref, aligned, jitter, usable):
         rows.append({"name": name.replace("_", " "), "reference_mm": round(a[name], 1), "later_mm": round(b[name], 1),
                      "difference_mm": round(diff, 1), "jitter_mm": j, "note": note})
     return {"rows": rows, "note": None if jitter else "Run src.viewer.landmark_figure on the first scan to "
-                                                      "measure how much each distance jitters."}
+                                                      "measure how much each distance jitters."}, face
 
 
 def compare_scans(ref, later, ref_file="first scan", later_file="second scan", scale=1.0, simulated=False,
@@ -185,7 +191,11 @@ def compare_scans(ref, later, ref_file="first scan", later_file="second scan", s
         aligned.compute_vertex_normals()
         analysis["alignment"] = {"rmse_mm": round(align.rmse_mm, 3), "fitness": round(align.fitness, 3)}
         analysis["change"], analysis["notes"] = measure_change(ref, aligned, noise_floor_mm, heatmap_png)
-        analysis["landmarks"] = _landmark_table(ref, aligned, landmark_jitter, landmark_usable)
+        analysis["landmarks"], face = _landmark_table(ref, aligned, landmark_jitter, landmark_usable)
+        if face and "similarity" in face:
+            checks.append(check_identity(face["similarity"]))
+        elif face:
+            analysis["notes"] = [*analysis["notes"], face["note"]]
     analysis["quality"] = {"verdict": overall_verdict(checks), "checks": checks}
     return analysis
 

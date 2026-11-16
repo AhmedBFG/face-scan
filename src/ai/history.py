@@ -14,8 +14,8 @@ Every entry is one comparison of a later scan against the SAME first scan (the b
 do the numbers form a series: a history refuses an entry measured against a different first scan.
 Analysing the same later scan again replaces its entry instead of adding a second one.
 
-Limits: the tracker stores numbers, never meshes or pictures. It does NOT check that the scans show
-the same person (the ArcFace identity check is not built); the subject name is whatever was typed.
+Limits: the tracker stores numbers, never meshes or pictures. The subject name is whatever was typed; the
+identity check (src/ai/identity.py) only flags an entry whose face does not look like the first scan's.
 A trend line through points that are within the noise floor is not a trend. Not a medical device.
 """
 
@@ -49,12 +49,17 @@ def entry_from(analysis, when=None):
     shows, so pass the scan date when the report is written later."""
     when = date.fromisoformat(when).isoformat() if when else date.today().isoformat()
     change, lm = analysis["change"], analysis["landmarks"]
+    face = next((c for c in analysis["quality"]["checks"] if c["name"] == "identity"), None)
     return {
         "when": when,
         "second_scan": analysis["later"]["file"],
         "simulated": analysis["simulated"],
         "verdict": analysis["quality"]["verdict"],
         "alignment_rmse_mm": analysis["alignment"] and analysis["alignment"]["rmse_mm"],
+        # face recognition similarity to the first scan (src/ai/identity.py); None = not checked.
+        # A mismatch is stored and flagged, not refused: on untextured renders it is weak evidence.
+        "identity_similarity": face and face["value"],
+        "identity_match": face and face["verdict"] == "pass",
         "noise_floor_mm": change and change["noise_floor_mm"],
         # None when the scans could not be lined up: the entry is kept so the gap is visible
         "outward": change and {k: change["outward"][k] for k in ("mm", "where", "above_floor")},
@@ -95,12 +100,13 @@ def table(history):
     """One printable line per entry."""
     lines = []
     for e in history["entries"]:
+        flag = "  DIFFERENT PERSON?" if e.get("identity_match") is False else ""
         if e["outward"] is None:
-            lines.append(f"{e['when']}  {e['verdict']:4s}  could not be compared  ({e['second_scan']})")
+            lines.append(f"{e['when']}  {e['verdict']:4s}  could not be compared  ({e['second_scan']}){flag}")
             continue
         parts = [f"{label} {e[label]['mm']:.1f} mm {e[label]['where']}" + ("" if e[label]["above_floor"] else " (noise)")
                  for label in ("outward", "inward")]
-        lines.append(f"{e['when']}  {e['verdict']:4s}  " + " | ".join(parts) + f"  ({e['second_scan']})")
+        lines.append(f"{e['when']}  {e['verdict']:4s}  " + " | ".join(parts) + f"  ({e['second_scan']}){flag}")
     return lines
 
 

@@ -16,7 +16,7 @@ All code uses millimeters and the project venv (`face3d`, Python 3.11).
 | 4. Face landmark metrics | done (see below) |
 | 5. Scan quality check and PDF report | done (see below) |
 | 6. Open3D demo viewer | done (see below) |
-| 7a. History tracker (stretch) | done (see below); the ArcFace identity check is not built |
+| 7a. History tracker and identity check (stretch) | done (see below) |
 | 7b. Anomaly detector (stretch) | todo |
 
 ## Milestone 1: ICP alignment
@@ -266,6 +266,9 @@ The four quality rules (the overall verdict is the worst one):
 | point density | vertex spacing | 3 mm | 6 mm | changes are averaged over 30 points: a 9 mm / 19 mm patch against a 20 mm bump |
 | alignment | residual on the stable regions | 1 mm | 2.5 mm | leftover misalignment shows up as fake change |
 
+A fifth line, "identity", is added when the ArcFace model file is present (milestone 7a below); it can only
+warn.
+
 The biggest opening of a mesh is taken as the place where the scan ends (under the bust), not as a hole, when
 it is at least 95 mm wide. A failed alignment (`icp_align` raises) is not a crash: it becomes the "fail"
 verdict and the PDF is written without a heatmap.
@@ -342,10 +345,48 @@ Demo result (`head_mm.ply`, swelling on the right cheek growing 0, 1, 2, 3 mm ov
 noise floor 0.62 mm): the largest outward change read 0.4 (inside the noise band), 0.8, 1.6 and 2.4 mm. The
 inward change stayed inside the noise band at every visit, as it should.
 
+### Identity check (ArcFace)
+
+What it does: asks a face recognition network whether the two scans look like the same person, and adds the
+answer as a fifth line ("identity") to the quality checks of every report. `src/ai/identity.py` (`crop`,
+`embedding`, `similarity`), `check_identity` in `src/ai/quality.py`; settings in `IDENTITY` in `config.py`.
+It runs inside `src.ai.report`; there is nothing extra to start.
+
+How it works: ArcFace turns a 112x112 face picture into 512 numbers so that pictures of one person point in
+nearly the same direction. It needs a photo, so it reuses the front render and the MediaPipe landmarks of
+milestone 4: the render is rotated, scaled and cropped until eyes, nose tip and mouth corners sit where
+ArcFace expects them. The check is the cosine similarity of the two results against `min_similarity`.
+
+Setup (once, by hand): download `buffalo_l.zip` (289 MB, URL in `config.IDENTITY`) and put only
+`w600k_r50.onnx` (174 MB) into `models/`. The network runs on the CPU through OpenCV, which is already
+installed: no new package and no GPU. Without the file the report is still written and says the check was
+not run. Licence of the model: non-commercial research only.
+
+Why these choices:
+
+- **It can only warn, never fail, and the history stores a mismatch instead of refusing it** (flagged
+  `DIFFERENT PERSON?` in the table). On untextured renders the check is weak evidence, and a comparison of
+  the right person must not be thrown away because of it.
+- **Embeddings are never written to disk.** Only the similarity number goes into the history.
+
+Measured on the three prepared heads (`head_mm`, `female_head_mm`, `ten24_head_mm`):
+
+| pairs | similarity |
+|---|---|
+| same head, re-scanned with simulated noise, motion and a 3 mm cheek change (15 pairs) | 0.82 - 0.94 |
+| different heads (108 pairs) | 0.04 - 0.55 |
+
+`min_similarity = 0.68` is the middle of the gap.
+
 ## Known limits (for the report)
 
-- **The history does not check who is in the scan.** The ArcFace identity check is not built (it needs a
-  model download); the subject name is whatever was typed.
+- **The identity check is weak evidence.** ArcFace was trained on photos; the renders have no skin texture,
+  eyes or hair. Different heads score up to 0.55 here, where different people in photos usually score below
+  about 0.3, so untextured faces look much more alike to it. The "same person" pairs are the same mesh with
+  simulated noise, which is optimistic: a real second scan will score lower, and how much lower is unknown.
+  The threshold comes from three heads only. The subject name in the history is still whatever was typed.
+- **Face recognition is biometric identification**, more sensitive than measuring shape. It runs locally and
+  stores one similarity number per comparison, never the embedding.
 - **Landmark lines in the history can look like trends from jitter alone.** In the demo nothing near the
   mouth or nose was changed, yet mouth width and nose tip projection each drifted by about 2-3 mm across the
   four visits. Read them against the landmark jitter, not by eye.

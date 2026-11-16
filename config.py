@@ -326,3 +326,20 @@ HISTORY = {
     "demo_bumps_mm": (0.0, 1.0, 2.0, 3.0),
     "demo_days_between": 30,
 }
+
+# ----------------------------------------------------------------------------
+# Identity check (milestone 7a, src/ai/identity.py)
+# ----------------------------------------------------------------------------
+IDENTITY = {
+    # ArcFace ResNet-50 (174 MB), taken from InsightFace's buffalo_l.zip (289 MB) and put by hand into
+    # models/ (git-ignored). Licence: InsightFace's pretrained models are for non-commercial research only.
+    "model": MODELS_DIR / "w600k_r50.onnx",
+    "model_url": "https://github.com/deepinsight/insightface/releases/download/v0.7/buffalo_l.zip",
+    "model_sha256": "4c06341c33c2ca1f86781dab0e829f88ad5b64be9fba56e56bc9ebdefc619e43",
+    # Below this cosine similarity the report warns that the scans may show different people.
+    # Measured on the three prepared heads (untextured renders): the same head re-scanned with simulated
+    # noise, motion and a 3 mm cheek change scored 0.82-0.94 (15 pairs); different heads scored 0.04-0.55
+    # (108 pairs). 0.68 is the middle of that gap. On photos different people score below ~0.3: renders
+    # without skin texture look much more alike, so the margin is small. Three heads only. TUNE.
+    "min_similarity": 0.68,
+}
