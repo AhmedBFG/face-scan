@@ -53,6 +53,22 @@ def test_a_different_first_scan_or_a_bad_name_is_refused():
         history.add_entry("anna", scan("d.ply"), "16-11-2026")              # not YYYY-MM-DD
 
 
+def test_trend_paragraph_uses_the_llm_only_when_its_numbers_are_the_stored_ones():
+    history.add_entry("anna", scan("a.ply"), "2026-01-01")
+    one = history.trend_paragraph(history.load("anna"), use_llm=True, generate=lambda m, p: 1 / 0)
+    assert "no series" in one["text"] and one["source"] == "template"       # one scan: the model is not asked
+    later = scan("b.ply")
+    later["change"]["outward"]["mm"] = 4.1
+    history.add_entry("anna", later, "2026-02-01")
+    h = history.add_entry("anna", scan("c.ply", compared=False), "2026-03-01")
+    t = history.trend_paragraph(h, use_llm=False)
+    assert "from 2.9 mm to 4.1 mm" in t["text"] and "2 of 2 scans" in t["text"] and "1 scan(s) could not" in t["text"]
+    good = history.trend_paragraph(h, use_llm=True, generate=lambda m, p: "The outward change rose from 2.9 mm to 4.1 mm.")
+    assert good["text"].startswith("The outward change rose") and "local LLM" in good["source"]
+    bad = history.trend_paragraph(h, use_llm=True, generate=lambda m, p: "The change grew by 1.2 mm.")
+    assert bad["source"] == "template" and "discarded" in bad["note"]
+
+
 def test_a_failed_comparison_is_kept_as_a_gap_and_the_figure_is_drawn(tmp_path):
     history.add_entry("anna", scan("ok.ply"), "2026-01-01")
     h = history.add_entry("anna", scan("bad.ply", compared=False), "2026-02-01")

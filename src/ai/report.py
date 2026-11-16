@@ -301,11 +301,18 @@ def interpretation(analysis, use_llm=None, generate=None):
     """{text, source, note}: the interpretation paragraph, where it came from, and (if the language
     model was not used) why. `generate(model, prompt) -> text` can be replaced in tests."""
     template = " ".join(TEMPLATE.render(**analysis).split())
+    return llm_paragraph(template, facts(analysis), "compares two 3D face scans", use_llm, generate)
+
+
+def llm_paragraph(template, fact_lines, about, use_llm=None, generate=None):
+    """{text, source, note}: the local language model's paragraph about `fact_lines` if it passes
+    validate_text, else the fixed sentence `template` and why. `about` finishes the sentence "a report
+    that ...". Shared by the interpretation above and the trend paragraph of src/ai/history.py, so
+    both go through the same number check."""
     use_llm = config.REPORT["use_local_llm"] if use_llm is None else use_llm
     if not use_llm:
         return {"text": template, "source": "template", "note": "The local language model was switched off."}
-    fact_lines = facts(analysis)
-    prompt = ("You write one short paragraph for a report that compares two 3D face scans.\nFacts:\n"
+    prompt = (f"You write one short paragraph for a report that {about}.\nFacts:\n"
               + "\n".join(f"- {line}" for line in fact_lines)
               + f"\nRules: at most {config.REPORT['max_paragraph_sentences']} sentences. Use only the numbers in the "
                 "facts, exactly as written. Describe only: never give a diagnosis, a cause or advice. Plain text.")

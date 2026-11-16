@@ -2,7 +2,7 @@
 show how the change developed over time.
 
     face3d\\Scripts\\python.exe -m src.ai.report first_mm.ply later_mm.ply --subject anna --date 2026-11-16
-    face3d\\Scripts\\python.exe -m src.ai.history anna          # table + results/history_anna.png
+    face3d\\Scripts\\python.exe -m src.ai.history anna          # table + results/history_anna.png + trend paragraph
     face3d\\Scripts\\python.exe -m src.ai.history --demo        # simulated series on head_mm.ply (~1 min)
 
 Storage: one JSON file per person, data/history/<subject>.json (config.HISTORY). JSON and not SQLite
@@ -171,6 +171,51 @@ def save_trend(history, png):
     return png
 
 
+def trend_paragraph(history, use_llm=None, generate=None):
+    """{text, source, note}: a short description of how the change developed over the scans.
+
+    Same two layers as the report: a fixed sentence built from the stored numbers always works; the
+    local language model may rewrite it, and its text is kept only if every number in it is one of the
+    numbers it was given (report.llm_paragraph). The model gets the numbers WITHOUT dates and scan
+    numbers: every extra number in the facts is one more number the check would let through.
+
+    Limits: the check cannot tell whether numbers are used in the right ORDER ("from 2.9 to 0.4" would
+    pass), so this paragraph is weaker evidence than the table next to it. The largest change of each
+    scan may sit at a different place; only the place of the latest scan is named. With fewer than two
+    compared scans there is no series and the model is not asked."""
+    from src.ai.report import llm_paragraph        # imported here: report imports this module
+    entries = history["entries"]
+    done = [e for e in entries if e["outward"] is not None]
+    failed = len(entries) - len(done)
+    gap = f" {failed} scan(s) could not be compared and are left out." if failed else ""
+    if len(done) < 2:
+        text = ("No scan of this history could be compared." if not done else
+                "Only one later scan could be compared, so there is no series to describe yet.")
+        return {"text": text + gap, "source": "template", "note": None}
+
+    first, last = done[0], done[-1]
+    floor = last["noise_floor_mm"]
+    above = sum(e["outward"]["above_floor"] or e["inward"]["above_floor"] for e in done)
+
+    def judged(c):
+        return "noise floor unknown" if floor is None else ("above" if c["above_floor"] else "within") + " the noise floor"
+
+    template = (f"Over {len(done)} later scans ({first['when']} to {last['when']}) the largest outward change "
+                f"went from {first['outward']['mm']:.1f} mm to {last['outward']['mm']:.1f} mm "
+                f"({last['outward']['where']}, {judged(last['outward'])}) and the largest inward change from "
+                f"{first['inward']['mm']:.1f} mm to {last['inward']['mm']:.1f} mm ({last['inward']['where']}, "
+                f"{judged(last['inward'])}). {above} of {len(done)} scans showed a change above the noise floor."
+                + gap)
+    fact_lines = [f"later scans compared: {len(done)}"]
+    for label in ("outward", "inward"):
+        series = ", ".join(f"{e[label]['mm']:.1f}" for e in done)
+        fact_lines.append(f"largest {label} change of each scan in mm, oldest first: {series}")
+        fact_lines.append(f"latest {label} change: {last[label]['where']} ({judged(last[label])})")
+    fact_lines.append("noise floor: not measured" if floor is None else f"noise floor: {floor:.1f} mm")
+    fact_lines.append(f"scans with a change above the noise floor: {above} of {len(done)}")
+    return llm_paragraph(template, fact_lines, "describes how a face changed over several 3D scans", use_llm, generate)
+
+
 def demo_history(mesh_arg=None):
     """A simulated series: the same head with a swelling on the subject's right cheek that grows
     0, 1, 2, 3 mm over four 'visits' 30 days apart. Nothing is saved to data/history: it only shows
@@ -199,6 +244,7 @@ def main():
     ap.add_argument("subject", nargs="?", help="name used with src.ai.report --subject")
     ap.add_argument("--demo", action="store_true", help="simulated series instead of a saved history")
     ap.add_argument("--mesh", help="mesh for --demo (default: config.DEFAULT_MESH)")
+    ap.add_argument("--no-llm", action="store_true", help="fixed trend sentence only, do not contact Ollama")
     args = ap.parse_args()
     if args.demo:
         history, png = demo_history(args.mesh)
@@ -212,6 +258,8 @@ def main():
     print(f"{history['subject']}: {len(history['entries'])} entries against {history['reference']}")
     print("\n".join(table(history)))
     print("saved", save_trend(history, png))
+    trend = trend_paragraph(history, use_llm=False if args.no_llm else None)      # after the figure: the LLM is slow
+    print(f"\n{trend['text']}\n(source: {trend['source']}." + (f" {trend['note']})" if trend["note"] else ")"))
 
 
 if __name__ == "__main__":
