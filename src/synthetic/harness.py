@@ -156,8 +156,10 @@ class Harness:
         return np.where(den > 0, num / np.maximum(den, 1e-9), 0.0)
 
     # --- one simulated scan ------------------------------------------------
-    def scan(self, changes, rng):
-        """Simulated later scan -> (signed distance per vertex after alignment, alignment rmse)."""
+    def scan(self, changes, rng, after=None):
+        """Simulated later scan -> (signed distance per vertex after alignment, alignment rmse).
+        `after`: optional 4x4 motion applied AFTER the alignment, i.e. a deliberate leftover
+        misalignment (used by src/ai/change_type.py); the rmse returned is from before it."""
         later = apply_changes(self.ref, changes) if changes else o3d.geometry.TriangleMesh(self.ref)
         noise = rng.normal(0.0, self.cfg["sensor_noise_mm"], self.v.shape)
         later.vertices = o3d.utility.Vector3dVector(np.asarray(later.vertices) + noise)
@@ -166,6 +168,8 @@ class Harness:
 
         align = icp_align(later, self.ref)
         later.transform(align.transform)
+        if after is not None:
+            later.transform(after)
         return signed_distance(later, self.ref).signed_mm, align.rmse_mm
 
     # --- measuring ---------------------------------------------------------

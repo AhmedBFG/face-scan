@@ -368,3 +368,55 @@ ANOMALY = {
     "false_alarm_scans": 20,        # no change, never seen before: how often does each method cry wolf?
     "random_seed": 7,
 }
+
+# ----------------------------------------------------------------------------
+# Small classifier shared by the two learned extensions below (src/ai/classifier.py)
+# ----------------------------------------------------------------------------
+CLASSIFIER = {
+    # features -> 8 -> classes. Tiny on purpose: there are 3-5 features and a few hundred simulated
+    # scans, a bigger network would only memorise them. TUNE (one setting was run, none was tuned).
+    "hidden": 8,
+    "epochs": 300,
+    "learning_rate": 0.01,
+    "random_seed": 7,
+}
+
+# ----------------------------------------------------------------------------
+# Learned scan quality checker, compared with the rules (src/ai/quality_learned.py)
+# ----------------------------------------------------------------------------
+QUALITY_LEARNED = {
+    "scans_per_head": 60,
+    # Simulated defects of one scan: per-vertex noise drawn from this range, and (in `hole_share` of
+    # the scans) one round hole with a diameter from `hole_mm`.
+    "noise_mm": (0.1, 1.0),
+    "hole_mm": (5.0, 60.0),
+    "hole_share": 0.5,
+    # The "truth" a scan is labelled with. A scan is usable when its noise is at most what the
+    # validation assumed plus a third (0.3 -> 0.4 mm) and no hole is wider than a test bump (22 mm).
+    # These are the same two ideas QUALITY's warn limits were derived from, so the comparison is
+    # partly circular: the rules are judged against the reasoning that made them. Said in the README.
+    "usable_noise_mm": 0.4,
+    "usable_hole_mm": 22.0,
+    "random_seed": 7,
+}
+
+# ----------------------------------------------------------------------------
+# Change-type classifier (src/ai/change_type.py): what SHAPE does a change have?
+# ----------------------------------------------------------------------------
+CHANGE_TYPE = {
+    "scans_per_class": 20,
+    "calibration_scans": 10,            # no-change scans that set the head's noise floor
+    "height_mm": (2.0, 5.0),            # from 2 mm: a 1 mm change is at the noise floor (milestone 3)
+    "broad_radius_mm": 50.0,            # a "broad" change; a "local" one has SYNTHETIC bump_radius_mm (20)
+    "tilt_deg": (0.5, 1.5),             # leftover misalignment: 0.7-2 mm at 80 mm from the head centre
+    # The hand rule the classifier is compared with, set from geometry BEFORE any result was seen:
+    #   strongest change within the noise floor                      -> no change
+    #   an opposite change at least `rule_opposite` x as strong      -> leftover misalignment
+    #     (a tilt pushes one side out and the other in; one bump does not)
+    #   the changed area spreads more than `rule_spread_mm`          -> broad, else local
+    #     (the part of a cosine bump above half its height has radius R/2: its RMS distance from
+    #     the peak is ~7 mm for R = 20 and ~18 mm for R = 50; 12 is in between)
+    "rule_opposite": 0.5,
+    "rule_spread_mm": 12.0,
+    "random_seed": 7,
+}

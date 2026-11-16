@@ -18,6 +18,7 @@ All code uses millimeters and the project venv (`face3d`, Python 3.11).
 | 6. Open3D demo viewer | done (see below) |
 | 7a. History tracker and identity check (stretch) | done (see below) |
 | 7b. Anomaly detector (stretch) | done (see below): the simple baseline is better |
+| 8. AI extensions: trend paragraph, second anomaly experiment, learned quality checker, change-type classifier | done (see below): in all three comparisons the simple method is as good or better |
 
 ## Milestone 1: ICP alignment
 
@@ -349,6 +350,13 @@ Demo result (`head_mm.ply`, swelling on the right cheek growing 0, 1, 2, 3 mm ov
 noise floor 0.62 mm): the largest outward change read 0.4 (inside the noise band), 0.8, 1.6 and 2.4 mm. The
 inward change stayed inside the noise band at every visit, as it should.
 
+**Trend paragraph (milestone 8).** `src.ai.history` also prints a short description of the series
+(`trend_paragraph`). It has the same two layers as the report: a fixed sentence from the stored numbers, which
+the local LLM may rewrite; the LLM's text is kept only if every number in it is one of the numbers it was
+given. Add `--no-llm` for the fixed sentence only. The model gets the numbers without dates and scan numbers,
+because every extra number in the facts is one more number the check would let through. Tested with a fake
+text generator only; it has not been run against the real Ollama model yet.
+
 ### Identity check (ArcFace)
 
 What it does: asks a face recognition network whether the two scans look like the same person, and adds the
@@ -436,11 +444,88 @@ Which one is better: the baseline. It finds 1 mm bumps the autoencoder misses (3
 they are equal from 2 mm up (one scan apart), and on the coarse `ten24` mesh the autoencoder raised 6 false
 alarms in 20 scans against 0. The baseline also tells outward from inward; the autoencoder gives no direction.
 
-A likely reason (not tested): the autoencoder's score is mostly the noise it cannot rebuild, pixel by pixel,
-while the baseline averages 30 vertices and so removes most of that noise before it looks. A 1 mm bump then
-stands out of the baseline's 0.5-0.6 mm floor but not out of the autoencoder's.
+A guess at the reason: the autoencoder's score is mostly the noise it cannot rebuild, pixel by pixel, while
+the baseline averages 30 vertices and so removes most of that noise before it looks.
+
+**Second experiment (milestone 8): the guess, tested.** The same network was trained and judged on the
+SMOOTHED map, exactly what the baseline looks at (`anomaly.smoothed`, the gray bars in the figure). Bumps
+found of 12, baseline / autoencoder on the raw map / autoencoder on the smoothed map:
+
+| head | 1 mm | 2 mm | 3 mm | 5 mm | false alarms in 20 |
+|---|---|---|---|---|---|
+| `female_head_mm` | 12 / 0 / 0 | 12 / 12 / 11 | 12 / 12 / 9 | 12 / 12 / 12 | 2 / 2 / 1 |
+| `head_mm` | 12 / 0 / 6 | 12 / 12 / 12 | 12 / 12 / 12 | 12 / 12 / 12 | 0 / 0 / 0 |
+| `ten24_head_mm` | 7 / 1 / 0 | 11 / 12 / 10 | 12 / 12 / 11 | 12 / 12 / 10 | 0 / 6 / 0 |
+
+Smoothing helped a little at 1 mm (6 of 36 against 1 of 36, on one head only) and removed the false alarms on
+the coarse mesh, but the network then missed 9 of the 108 larger bumps that the raw-map network found all of.
+So noise explains a small part at best, and the baseline (31 of 36 at 1 mm, 107 of 108 above) stays better.
+Why the smoothed network misses large bumps was not investigated.
+
+## Milestone 8: two small classifiers, each against a simple method
+
+Both use one tiny network (`src/ai/classifier.py`, 3-5 numbers in, 8 hidden units; settings in `CLASSIFIER`)
+and both are tested by leaving one head out. **Neither is used in the report or the viewer.**
+
+```powershell
+face3d\Scripts\python.exe -m src.viewer.quality_learned_figure   # results/quality_learned/m8_quality.png (about 5 min, CPU)
+face3d\Scripts\python.exe -m src.viewer.change_type_figure       # results/change_type/m8_change_type.png (under 1 min, CPU)
+```
+
+### Learned scan quality checker
+
+What it does: 60 simulated scans per head with random noise (0.1-1.0 mm) and, in half of them, one round hole
+(5-60 mm). A scan is truly "usable" when the noise is at most 0.4 mm and no hole is wider than 22 mm. The
+network sees three numbers (hole share, largest hole, roughness); the rules are the holes and noise checks of
+milestone 5. `src/ai/quality_learned.py`; settings in `QUALITY_LEARNED`.
+
+| head | rules correct | network correct | bad scans called usable (rules / network) |
+|---|---|---|---|
+| `female_head_mm` | 60 of 60 | 57 of 60 | 0 / 2 |
+| `head_mm` | 60 of 60 | 57 of 60 | 0 / 3 |
+| `ten24_head_mm` | 54 of 60 | 54 of 60 | 1 / 1 |
+
+Which one is better: the rules (174 of 180 against 168), and they give a reason with every verdict. The
+rule-based check stays the one that runs.
+
+### Change-type classifier
+
+What it does: gives a change map one of four descriptive labels: no change, local change (about 40 mm
+across), broad change (about 100 mm across), leftover misalignment (the scans are tilted 0.5-1.5 degrees
+against each other). 20 simulated scans of each kind per head, changes of 2-5 mm at random places on the
+head. Five numbers describe a map (strength, strength of the opposite direction, area, spread, overall
+level). The network is compared with a four-line hand rule whose two limits were set from geometry before
+any result was seen. `src/ai/change_type.py`; settings in `CHANGE_TYPE`.
+
+| | hand rule | network |
+|---|---|---|
+| correct, all heads | 208 of 240 | 196 of 240 |
+| `female_head_mm` / `head_mm` / `ten24_head_mm` | 62 / 71 / 75 of 80 | 63 / 69 / 64 of 80 |
+| no change, labelled right | 47 of 60 | 60 of 60 |
+| local change | 55 of 60 | 50 of 60 |
+| broad change | 47 of 60 | 28 of 60 |
+| leftover misalignment | 59 of 60 | 58 of 60 |
+
+Which one is better: the hand rule overall. Each has one clear weakness. The rule called 13 no-change scans
+"misalignment": their strongest value was above a noise floor taken from only 10 scans. The network never
+made that mistake but could not tell broad from local (22 broad changes were called local).
+
+The label describes a shape and never a cause: "broad change" is not "swelling".
 
 ## Known limits (for the report)
+
+- **The milestone 8 comparisons are one setup each on simulated scans of three heads.** One network size,
+  one seed, nothing tuned. "The simple method is as good or better" holds for these setups only.
+- **The learned quality check is partly circular.** Its truth (0.4 mm noise, 22 mm hole) follows the same
+  reasoning the rules' limits came from, so the rules are judged against their own homework. About 4 of 5
+  simulated scans were "not usable", so always answering "not usable" would already score about 79%. Only
+  holes and noise were simulated; the point-density rule was left out of the comparison.
+- **The change-type classes are exactly the four things that were simulated.** A real change that is none of
+  them (two changes at once, a different expression, hair) still gets one of the four labels. Changes
+  started at 2 mm.
+- **The trend paragraph's number check cannot see order.** "From 2.9 to 0.4 mm" passes when both numbers
+  are in the facts, so the paragraph is weaker evidence than the table. The largest change of each scan may
+  sit at a different place; only the place of the latest scan is named.
 
 - **The anomaly comparison is one configuration on simulated scans.** One patch size, one network size, one
   random seed, three heads, round bumps, independent noise per vertex. The network was not tuned to try to
