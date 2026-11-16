@@ -23,12 +23,18 @@ skin. What "no change" looks like can be simulated in any amount.
 
 Training is tested fairly by leaving one head out: the network never sees the head it is judged on.
 
+Second experiment (smoothed()): the same network on the SMOOTHED map, to test the guess that the first
+one lost because its score was mostly single-vertex noise. Result on the three heads: 1 mm bumps found
+6 of 36 (raw map 1, baseline 31), but it then MISSED 9 of the 108 larger bumps that the raw-map network
+found all of. So the guess explains a small part at best, and the baseline stays the better method.
+Why the smoothed network misses large bumps was not investigated.
+
 Limits: every scan is simulated (independent noise per vertex, rigid motion, smooth round bumps);
 three heads; a real scanner's noise has patterns this network was never shown and would flag. Runs
 on the CPU (PyTorch, CPU build): the network has about 1000 weights. Not a medical device.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 import torch
@@ -137,6 +143,25 @@ class Head:
     calibration: list      # distance maps of no-change scans (training data + alarm limits)
     fresh: list            # more no-change scans, used only to count false alarms
     bumps: list            # (site, height_mm, centre, distance map)
+    smoothed: bool = False  # second experiment: the network gets the map averaged like the baseline's
+
+    def patches(self, d):
+        """The patches of one distance map as the network gets them (in units of this head's noise)."""
+        return self.grid.patches(self.harness.smooth(d) if self.smoothed else d) / self.scale
+
+
+def _set_scale(head):
+    head.scale = 1.0
+    head.scale = float(np.std(np.concatenate([head.patches(d) for d in head.calibration])))
+    return head
+
+
+def smoothed(head):
+    """The same simulated scans of `head`, for the second experiment: the network is trained and
+    judged on the SMOOTHED distance map (mean over the 30 nearest vertices, exactly what the baseline
+    looks at) instead of the raw one. It tests the guess that the first network lost because its score
+    was mostly single-vertex noise, which no network can rebuild."""
+    return _set_scale(replace(head, smoothed=True))
 
 
 def simulate(name, mesh, seed=None):
@@ -157,12 +182,11 @@ def simulate(name, mesh, seed=None):
     bumps = [(site, float(height), centre, scan([(centre, syn["bump_radius_mm"], height)]))
              for site, centre in sites.items() for height in syn["bump_heights_mm"]
              for _ in range(syn["trials_per_cell"])]
-    scale = float(np.std(np.concatenate([grid.patches(d) for d in calibration])))
-    return Head(name, h, grid, scale, calibration, fresh, bumps)
+    return _set_scale(Head(name, h, grid, 1.0, calibration, fresh, bumps))
 
 
 def training_patches(head):
-    return np.concatenate([head.grid.patches(d) for d in head.calibration]) / head.scale
+    return np.concatenate([head.patches(d) for d in head.calibration])
 
 
 def evaluate(model, head):
@@ -175,7 +199,7 @@ def evaluate(model, head):
         return abs(peak), peak, h.v[i]
 
     def autoencoder(d):                                      # (score, place)
-        s = scores(model, head.grid.patches(d) / head.scale)
+        s = scores(model, head.patches(d))
         j = int(np.argmax(s))
         return float(s[j]), head.grid.centres[j]
 

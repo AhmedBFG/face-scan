@@ -24,6 +24,19 @@ def test_patches_average_the_field_and_keep_its_direction():
     assert np.all(np.diff(patch, axis=1) > 0) and np.allclose(np.diff(patch, axis=0), 0.0)
 
 
+def test_the_smoothed_variant_feeds_the_network_the_smoothed_map():
+    from types import SimpleNamespace
+    v, normals = flat_sheet()
+    grid = anomaly.PatchGrid(v, normals, np.array([0, 800, 1600]), radius_mm=15.0, cells=5)
+    fake_harness = SimpleNamespace(smooth=lambda d: np.full_like(d, 3.0))    # "smoothing" that is easy to see
+    maps = [np.random.default_rng(i).normal(size=len(v)) for i in range(3)]
+    raw = anomaly._set_scale(anomaly.Head("x", fake_harness, grid, 1.0, maps, [], []))
+    assert np.isclose(np.std(np.concatenate([raw.patches(d) for d in maps])), 1.0)   # in units of its own noise
+    smooth = anomaly.Head("x", fake_harness, grid, 2.0, maps, [], [], smoothed=True)
+    p = smooth.patches(maps[0])
+    assert np.allclose(p[p != 0], 1.5)        # 3.0 smoothed / scale 2.0 (pixels off the sheet's edge stay 0)
+
+
 def test_a_patch_unlike_the_training_data_scores_higher():
     """Trained on pure noise, the network must rebuild a strong smooth blob worse than any noise patch."""
     rng = np.random.default_rng(0)

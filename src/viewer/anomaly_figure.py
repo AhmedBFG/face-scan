@@ -23,8 +23,9 @@ from src.ai import anomaly
 from src.viewer import plotting as P
 from src.viewer.runs import load_target
 
-COLORS = {"baseline": P.TEAL, "autoencoder": P.ORANGE}
-LABELS = {"baseline": "baseline (smoothed distance above the noise floor)", "autoencoder": "autoencoder"}
+COLORS = {"baseline": P.TEAL, "autoencoder": P.ORANGE, "autoencoder_smoothed": "0.45"}
+LABELS = {"baseline": "baseline (smoothed distance above the noise floor)", "autoencoder": "autoencoder on the raw map",
+          "autoencoder_smoothed": "autoencoder on the smoothed map (second experiment)"}
 
 
 def draw(results, png):
@@ -33,13 +34,15 @@ def draw(results, png):
     for ax, (name, r) in zip(axes[0], results.items()):
         heights = list(r["per_height"])
         x = np.arange(len(heights))
+        width = 0.84 / len(COLORS)
         for k, method in enumerate(COLORS):
             share = [100.0 * r["per_height"][h][method] / r["per_height"][h]["n"] for h in heights]
-            bars = ax.bar(x + (k - 0.5) * 0.38, share, 0.38, color=COLORS[method], label=LABELS[method])
-            ax.bar_label(bars, [f"{r['per_height'][h][method]}/{r['per_height'][h]['n']}" for h in heights], fontsize=8.5)
+            bars = ax.bar(x + (k - (len(COLORS) - 1) / 2) * width, share, width, color=COLORS[method], label=LABELS[method])
+            ax.bar_label(bars, [str(r["per_height"][h][method]) for h in heights], fontsize=8.5)
         fa, n = r["false_alarms"], r["false_alarm_scans"]
-        ax.set_title(f"{name.removesuffix('_mm')}\nfalse alarms in {n} no-change scans: "
-                     f"baseline {fa['baseline']}, autoencoder {fa['autoencoder']}", fontsize=10)
+        ax.set_title(f"{name.removesuffix('_mm')}  (bars: bumps found of {r['per_height'][heights[0]]['n']})\n"
+                     f"false alarms in {n} no-change scans: baseline {fa['baseline']}, "
+                     f"raw {fa['autoencoder']}, smoothed {fa['autoencoder_smoothed']}", fontsize=10)
         ax.set_xticks(x, [f"{h} mm" for h in heights])
         ax.set_xlabel("height of the simulated bump")
         ax.set_ylim(0, 112)
@@ -67,13 +70,18 @@ def main():
         print("simulating scans of", path.name)
         heads.append(anomaly.simulate(path.stem, load_target(path)[0]))
     results = anomaly.leave_one_out(heads)
+    # second experiment: the same scans, the network sees the smoothed map (anomaly.smoothed)
+    second = anomaly.leave_one_out([anomaly.smoothed(h) for h in heads])
 
     for name, r in results.items():
         fa = r["false_alarms"]
-        print(f"{name}: false alarms baseline {fa['baseline']}/{r['false_alarm_scans']}, "
-              f"autoencoder {fa['autoencoder']}/{r['false_alarm_scans']}")
+        fa["autoencoder_smoothed"] = second[name]["false_alarms"]["autoencoder"]
+        print(f"{name}: false alarms in {r['false_alarm_scans']} scans: baseline {fa['baseline']}, "
+              f"autoencoder {fa['autoencoder']}, on the smoothed map {fa['autoencoder_smoothed']}")
         for h, c in r["per_height"].items():
-            print(f"  {h} mm: baseline {c['baseline']}/{c['n']}, autoencoder {c['autoencoder']}/{c['n']}")
+            c["autoencoder_smoothed"] = second[name]["per_height"][h]["autoencoder"]
+            print(f"  {h} mm: baseline {c['baseline']}/{c['n']}, autoencoder {c['autoencoder']}/{c['n']}, "
+                  f"on the smoothed map {c['autoencoder_smoothed']}/{c['n']}")
     out = config.RESULTS_DIR / "anomaly"
     out.mkdir(parents=True, exist_ok=True)
     (out / "summary.json").write_text(json.dumps({"settings": config.ANOMALY, "results": results}, indent=2, default=int))
