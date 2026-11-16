@@ -303,3 +303,15 @@ REPORT = {
         "It is not a medical device and must not be used for diagnosis."
     ),
 }
+
+# ----------------------------------------------------------------------------
+# Demo viewer (milestone 6, src/viewer/demo.py)
+# ----------------------------------------------------------------------------
+VIEWER = {
+    "window_px": (1280, 960),
+    "plain_rgb": (0.78, 0.78, 0.78),        # the two scans without a heatmap (keys 2 and 3)
+    # Balls on the strongest outward / inward change. Yellow and green because neither is a color of
+    # the heatmap (blue-white-red), so a ball never disappears into the patch it marks.
+    "marker_radius_mm": 4.0,                # a fifth of the 20 mm test-bump radius: visible, hides little
+    "marker_rgb": {"outward": (1.0, 0.85, 0.0), "inward": (0.1, 0.75, 0.2)},
+}

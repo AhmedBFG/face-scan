@@ -99,7 +99,7 @@ def _strongest(smoothed, sign, vertices, sites, floor):
             "above_floor": bool(floor is not None and size > floor)}
 
 
-def _measure_change(ref, aligned, floor, heatmap_png):
+def measure_change(ref, aligned, floor, heatmap_png):
     """Signed distance of the aligned second scan to the first, and its strongest changes.
 
     The strongest change is read from the field AVERAGED over each vertex's nearest neighbours and only
@@ -182,7 +182,7 @@ def compare_scans(ref, later, ref_file="first scan", later_file="second scan", s
         aligned.transform(align.transform)
         aligned.compute_vertex_normals()
         analysis["alignment"] = {"rmse_mm": round(align.rmse_mm, 3), "fitness": round(align.fitness, 3)}
-        analysis["change"], analysis["notes"] = _measure_change(ref, aligned, noise_floor_mm, heatmap_png)
+        analysis["change"], analysis["notes"] = measure_change(ref, aligned, noise_floor_mm, heatmap_png)
         analysis["landmarks"] = _landmark_table(ref, aligned, landmark_jitter, landmark_usable)
     analysis["quality"] = {"verdict": overall_verdict(checks), "checks": checks}
     return analysis

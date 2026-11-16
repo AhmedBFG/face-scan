@@ -15,7 +15,8 @@ All code uses millimeters and the project venv (`face3d`, Python 3.11).
 | 3. Synthetic validation harness | done (see below) |
 | 4. Face landmark metrics | done (see below) |
 | 5. Scan quality check and PDF report | done (see below) |
-| 6-7. Viewer, stretch | todo |
+| 6. Open3D demo viewer | done (see below) |
+| 7. Stretch goals | todo |
 
 ## Milestone 1: ICP alignment
 
@@ -128,8 +129,8 @@ how the pipeline behaves on different meshes, not accuracy on real scans.
 
 ## Mesh viewer
 
-Quick interactive look at a mesh (`src/viewer/view_mesh.py`, Open3D window; not the
-final demo viewer of milestone 6).
+Quick interactive look at one mesh (`src/viewer/view_mesh.py`, Open3D window; the
+two-scan demo viewer is milestone 6 below).
 
 ```powershell
 face3d\Scripts\python.exe -m src.viewer.view_mesh                       # data/head_mm.ply
@@ -284,7 +285,38 @@ Demo results (simulated second scan, noise floor from milestone 3):
 | largest outward change (added +3 mm) | 2.4 mm near the right cheek | 2.5 mm near the right cheek |
 | largest inward change (added -2 mm) | 1.7 mm near the left cheek | 1.5 mm near the left cheek |
 
+## Milestone 6: demo viewer
+
+What it does: lines the second scan up onto the first and shows it in an Open3D window, colored by how far
+each point moved (red = outward, blue = inward, full color at +-3 mm). You can turn it around and switch
+between the heatmap and the two plain scans. `src/viewer/demo.py` (`build_scene`, `show`, `screenshot`);
+settings in `VIEWER` in `config.py`.
+
+```powershell
+face3d\Scripts\python.exe -m src.viewer.demo                                  # head_mm.ply, simulated change
+face3d\Scripts\python.exe -m src.viewer.demo data\scan1_mm.ply data\scan2_mm.ply
+face3d\Scripts\python.exe -m src.viewer.demo --screenshot                     # no window: results/<first>/m6_viewer.png
+```
+
+Keys: `1` heatmap, `2` first scan, `3` second scan (lined up), `Q`/`Esc` close. Mouse: left-drag rotate,
+wheel zoom, ctrl+left-drag pan. With one mesh the second scan is the same simulated change as in the PDF
+report, and the console says so.
+
+A yellow ball marks the strongest outward change and a green ball the strongest inward change. A ball is
+drawn only when the change is above the noise floor of the first scan (read from `summary.json`, so run
+`validation_figure` first); without a noise floor nothing is marked, because pointing at measurement noise
+would look like a finding. The sizes printed in the console are computed by the same function as the PDF
+report (`report.measure_change`), so the viewer and the report cannot disagree.
+
+Why the scene is built separately from the window (`build_scene`): it can be tested without a display.
+Do not run the viewer together with the local LLM (4 GB of video memory).
+
 ## Known limits (for the report)
+
+- **The viewer window has no color bar and no text.** Open3D's simple window cannot draw them; the legend
+  and the numbers are printed in the console. The marker balls (4 mm radius) hide the centre of the patch
+  they mark; press `3` to see the surface without colors. Key switching was not covered by a test (it needs
+  a window and a key press).
 
 - **The report reads change sizes low.** The size of a change is the average over the 30 nearest points (a
   patch about 15 mm across), because the noise floor was measured that way and only like can be compared with
