@@ -1,0 +1,57 @@
+"""Milestone 7 tests: the history tracker. Hand-made analyses and a temporary folder, so no mesh is
+needed and the real data/history is never touched."""
+
+import pytest
+
+import config
+from src.ai import history
+from test_report import analysis
+
+
+@pytest.fixture(autouse=True)
+def temp_history_dir(tmp_path, monkeypatch):
+    monkeypatch.setitem(config.HISTORY, "dir", tmp_path / "history")
+
+
+def scan(file, compared=True):
+    a = analysis(compared=compared)
+    a["later"]["file"] = file
+    return a
+
+
+def test_entries_are_kept_in_date_order_and_a_repeated_scan_is_replaced():
+    history.add_entry("anna", scan("march.ply"), "2026-03-01")
+    january = scan("january.ply")
+    january["landmarks"]["rows"].append({"name": "nose to chin", "difference_mm": -35.0,
+                                         "note": "not usable on this mesh (jitter too large)"})
+    history.add_entry("anna", january, "2026-01-01")                        # the unusable distance is dropped
+    h = history.add_entry("anna", scan("march.ply"), "2026-03-02")          # analysed again: replaces
+    assert [(e["when"], e["second_scan"]) for e in h["entries"]] == [("2026-01-01", "january.ply"),
+                                                                     ("2026-03-02", "march.ply")]
+    assert history.load("anna") == h                                        # what was saved is what comes back
+    e = h["entries"][0]
+    assert e["outward"] == {"mm": 2.9, "where": "near the right cheek", "above_floor": True}
+    assert e["landmark_difference_mm"] == {"mouth width": 0.7}
+    assert history.load("nobody") is None
+
+
+def test_a_different_first_scan_or_a_bad_name_is_refused():
+    history.add_entry("anna", scan("b.ply"), "2026-01-01")
+    other = scan("c.ply")
+    other["reference"]["file"] = "another_first_scan.ply"
+    with pytest.raises(ValueError, match="different first scans"):
+        history.add_entry("anna", other, "2026-02-01")
+    assert len(history.load("anna")["entries"]) == 1                        # the refused entry was not saved
+    for bad in ("..\\x", "a/b", "", None):
+        with pytest.raises(ValueError, match="subject name"):
+            history.add_entry(bad, scan("b.ply"))
+    with pytest.raises(ValueError):
+        history.add_entry("anna", scan("d.ply"), "16-11-2026")              # not YYYY-MM-DD
+
+
+def test_a_failed_comparison_is_kept_as_a_gap_and_the_figure_is_drawn(tmp_path):
+    history.add_entry("anna", scan("ok.ply"), "2026-01-01")
+    h = history.add_entry("anna", scan("bad.ply", compared=False), "2026-02-01")
+    assert h["entries"][1]["outward"] is None and h["entries"][1]["verdict"] == "fail"
+    assert "could not be compared" in history.table(h)[1]
+    assert history.save_trend(h, tmp_path / "trend.png").stat().st_size > 5000

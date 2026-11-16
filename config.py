@@ -315,3 +315,14 @@ VIEWER = {
     "marker_radius_mm": 4.0,                # a fifth of the 20 mm test-bump radius: visible, hides little
     "marker_rgb": {"outward": (1.0, 0.85, 0.0), "inward": (0.1, 0.75, 0.2)},
 }
+
+# ----------------------------------------------------------------------------
+# History tracker (milestone 7, src/ai/history.py)
+# ----------------------------------------------------------------------------
+HISTORY = {
+    "dir": DATA_DIR / "history",            # inside data/: git-ignored, the records are biometric data
+    # --demo: a swelling growing over four simulated visits. Starts at 0 (noise only) and uses the
+    # heights the validation harness found reliably (2 mm and up) plus the borderline 1 mm.
+    "demo_bumps_mm": (0.0, 1.0, 2.0, 3.0),
+    "demo_days_between": 30,
+}

@@ -43,6 +43,7 @@ from reportlab.lib.utils import ImageReader
 from reportlab.platypus import Image, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
 import config
+from src.ai import history
 from src.ai.quality import check_alignment, check_scan, overall_verdict
 from src.core.alignment import icp_align
 from src.core.distance import distance_colors, signed_distance
@@ -63,14 +64,15 @@ VERDICT_COLOR = {"pass": "#1b9e77", "warn": "#e8710a", "fail": "#c0392b"}
 # ----------------------------------------------------------------------------
 # Comparing two scans
 # ----------------------------------------------------------------------------
-def demo_later_scan(ref):
+def demo_later_scan(ref, bump_mm=DEMO_BUMP_MM, dent_mm=DEMO_DENT_MM, seed=None):
     """A simulated second scan of `ref`: +3 mm swelling on the subject's right cheek, -2 mm dent on the
-    left cheek, then the sensor noise and a random head motion of config.SYNTHETIC (fixed seed)."""
+    left cheek, then the sensor noise and a random head motion of config.SYNTHETIC (fixed seed).
+    Other sizes and seeds give the different 'visits' of the history demo."""
     v = np.asarray(ref.vertices)
     right, left, _ = cheek_points(v, config.UP_AXIS)
     radius = config.SYNTHETIC["bump_radius_mm"]
-    later = apply_changes(ref, [(right, radius, DEMO_BUMP_MM), (left, radius, DEMO_DENT_MM)])
-    rng = np.random.default_rng(config.SYNTHETIC["random_seed"])
+    later = apply_changes(ref, [(right, radius, bump_mm), (left, radius, dent_mm)])
+    rng = np.random.default_rng(config.SYNTHETIC["random_seed"] if seed is None else seed)
     later.vertices = o3d.utility.Vector3dVector(
         np.asarray(later.vertices) + rng.normal(0.0, config.SYNTHETIC["sensor_noise_mm"], v.shape))
     later.transform(random_motion(rng, config.SYNTHETIC))
@@ -449,8 +451,10 @@ def write_pdf(analysis, interp, path):
 # ----------------------------------------------------------------------------
 # Command line
 # ----------------------------------------------------------------------------
-def run(ref_arg=None, later_arg=None, use_llm=None, out_pdf=None):
-    """Compare (or simulate) and write heatmap, PDF and summary. Returns (analysis, pdf path)."""
+def run(ref_arg=None, later_arg=None, use_llm=None, out_pdf=None, subject=None, when=None):
+    """Compare (or simulate) and write heatmap, PDF and summary. Returns (analysis, pdf path).
+    With `subject` the comparison is also added to that person's history (src/ai/history.py), dated
+    `when` (YYYY-MM-DD, the day of the second scan; default today)."""
     ref, ref_path = load_target(ref_arg)
     if later_arg:
         later, later_path = load_target(later_arg)
@@ -472,6 +476,8 @@ def run(ref_arg=None, later_arg=None, use_llm=None, out_pdf=None):
         "second_scan": later_file, "simulated": analysis["simulated"], "quality": analysis["quality"],
         "alignment": analysis["alignment"], "change": analysis["change"],
         "interpretation_source": interp["source"], "pdf": str(pdf)})
+    if subject:
+        history.add_entry(subject, analysis, when)
     return analysis, pdf
 
 
@@ -481,8 +487,14 @@ def main():
     ap.add_argument("second", nargs="?", help="second scan; left out = a simulated change of the first scan")
     ap.add_argument("--no-llm", action="store_true", help="template text only, do not contact Ollama")
     ap.add_argument("--out", help="PDF path (default: reports/<first>_vs_<second>.pdf)")
+    ap.add_argument("--subject", help="also add this comparison to the history of this person (src.ai.history)")
+    ap.add_argument("--date", help="day of the second scan for the history, YYYY-MM-DD (default: today)")
     args = ap.parse_args()
-    analysis, pdf = run(args.first, args.second, use_llm=False if args.no_llm else None, out_pdf=args.out)
+    try:
+        analysis, pdf = run(args.first, args.second, use_llm=False if args.no_llm else None, out_pdf=args.out,
+                            subject=args.subject, when=args.date)
+    except ValueError as e:                      # bad subject name / date, or a different first scan
+        raise SystemExit(f"history not updated: {e}")
     print(f"quality: {analysis['quality']['verdict'].upper()}")
     for c in analysis["quality"]["checks"]:
         print(f"  {c['verdict']:5s} {c['scan']:12s} {c['name']:14s} {c['reason']}")

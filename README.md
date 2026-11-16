@@ -16,7 +16,8 @@ All code uses millimeters and the project venv (`face3d`, Python 3.11).
 | 4. Face landmark metrics | done (see below) |
 | 5. Scan quality check and PDF report | done (see below) |
 | 6. Open3D demo viewer | done (see below) |
-| 7. Stretch goals | todo |
+| 7a. History tracker (stretch) | done (see below); the ArcFace identity check is not built |
+| 7b. Anomaly detector (stretch) | todo |
 
 ## Milestone 1: ICP alignment
 
@@ -311,7 +312,44 @@ report (`report.measure_change`), so the viewer and the report cannot disagree.
 Why the scene is built separately from the window (`build_scene`): it can be tested without a display.
 Do not run the viewer together with the local LLM (4 GB of video memory).
 
+## Milestone 7a: history tracker (stretch)
+
+What it does: keeps the numbers of every comparison of one person and shows how the change developed over
+time. `src/ai/history.py` (`add_entry`, `load`, `table`, `save_trend`); settings in `HISTORY` in `config.py`.
+
+```powershell
+face3d\Scripts\python.exe -m src.ai.report data\scan1_mm.ply data\scan2_mm.ply --subject anna --date 2026-11-16
+face3d\Scripts\python.exe -m src.ai.history anna       # table + results/history_anna.png
+face3d\Scripts\python.exe -m src.ai.history --demo     # simulated series, results/head_mm/m7_history.png (~1 min)
+```
+
+`--subject` on the report adds that comparison to `data/history/<subject>.json`; `--date` is the day of the
+second scan (default today). The file holds face measurements of a person and sits inside `data/`, which git
+ignores. Only numbers are stored, never meshes or pictures.
+
+Why these choices:
+
+- **JSON, not SQLite.** A history is a few dozen small records. It needs no queries, and a text file can be
+  opened and checked by hand.
+- **One baseline per history.** Every entry is a later scan against the same first scan; an entry measured
+  against a different first scan is refused, because the numbers would not form one series.
+- **Analysing the same later scan again replaces its entry**, so a re-run never doubles a point.
+- **A failed comparison is kept** and drawn as a cross, so a missing visit is visible instead of silently gone.
+- **Landmark distances marked "not usable" by the report are left out** (on `head_mm.ply` nose-to-chin jitters
+  by about 35 mm under the beard and would swamp the picture).
+
+Demo result (`head_mm.ply`, swelling on the right cheek growing 0, 1, 2, 3 mm over four simulated visits,
+noise floor 0.62 mm): the largest outward change read 0.4 (inside the noise band), 0.8, 1.6 and 2.4 mm. The
+inward change stayed inside the noise band at every visit, as it should.
+
 ## Known limits (for the report)
+
+- **The history does not check who is in the scan.** The ArcFace identity check is not built (it needs a
+  model download); the subject name is whatever was typed.
+- **Landmark lines in the history can look like trends from jitter alone.** In the demo nothing near the
+  mouth or nose was changed, yet mouth width and nose tip projection each drifted by about 2-3 mm across the
+  four visits. Read them against the landmark jitter, not by eye.
+- **The history demo is simulated** and its dates are made up. No real series of scans exists yet.
 
 - **The viewer window has no color bar and no text.** Open3D's simple window cannot draw them; the legend
   and the numbers are printed in the console. The marker balls (4 mm radius) hide the centre of the patch
