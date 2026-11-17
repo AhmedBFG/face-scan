@@ -529,11 +529,13 @@ The label describes a shape and never a cause: "broad change" is not "swelling".
 - **The change-type classes are exactly the four things that were simulated.** A real change that is none of
   them (two changes at once, a different expression, hair) still gets one of the four labels. Changes
   started at 2 mm.
-- **The number check on LLM text sees numbers, not claims.** A sentence with the right numbers and a wrong
-  statement passes: this happened in the trend paragraph's first real run (see milestone 7a). The same check
-  guards the report's interpretation paragraph, whose facts are shorter (two changes, one noise floor), but
-  the weakness is the same. The fixed sentences are the reliable layer. The largest change of each scan in
-  a history may sit at a different place; only the place of the latest scan is named.
+- **The checks on LLM text catch wrong numbers and one kind of wrong claim, nothing else.** A sentence with
+  the right numbers and a wrong statement passed in the trend paragraph's first real run (see milestone 7a).
+  Since then a text is also discarded when a sentence says only "above" about a value that is within the
+  noise floor, or the reverse (`false_claim` in `src/ai/report.py`, used by the report and the trend
+  paragraph). That check is blunt: it cannot judge a sentence that uses both words, and it sees no wrong
+  place, order or wording. The fixed sentences are the reliable layer. The largest change of each scan in a
+  history may sit at a different place; only the place of the latest scan is named.
 - **The noise rule was calibrated on two dense meshes and reads the coarse one differently.** On
   `ten24_head_mm` (3.9 mm point spacing) the clean roughness is 0.14 mm, not 0.04-0.06, and roughness grows
   by about 0.87 x the noise, not 0.74. So the rule warns from about 0.35 mm of noise instead of 0.4 mm; this

@@ -186,7 +186,7 @@ def trend_paragraph(history, use_llm=None, generate=None):
     turns it on) and why its text must be read against the table. The largest change of each
     scan may sit at a different place; only the place of the latest scan is named. With fewer than two
     compared scans there is no series and the model is not asked."""
-    from src.ai.report import llm_paragraph        # imported here: report imports this module
+    from src.ai.report import llm_paragraph, verdicts_of       # imported here: report imports this module
     entries = history["entries"]
     done = [e for e in entries if e["outward"] is not None]
     failed = len(entries) - len(done)
@@ -220,7 +220,10 @@ def trend_paragraph(history, use_llm=None, generate=None):
         fact_lines.append(f"place of the latest {label} change only: {last[label]['where']}")
     fact_lines.append("noise floor: not measured" if floor is None else f"noise floor: {floor:.1f} mm")
     fact_lines.append(f"scans with a change above the noise floor: {above} of {len(done)}")
-    return llm_paragraph(template, fact_lines, "describes how a face changed over several 3D scans", use_llm, generate)
+    verdicts = verdicts_of((e[label]["mm"], None if e["noise_floor_mm"] is None else e[label]["above_floor"])
+                           for e in done for label in ("outward", "inward"))
+    return llm_paragraph(template, fact_lines, "describes how a face changed over several 3D scans", use_llm,
+                         generate, verdicts)
 
 
 def demo_history(mesh_arg=None):

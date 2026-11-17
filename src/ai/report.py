@@ -14,8 +14,9 @@ The report has two layers:
   Layer 1  everything is computed numbers put into fixed sentences (jinja2) and a PDF (reportlab).
            It needs nothing else and always works.
   Layer 2  a small LOCAL language model (Ollama, config.REPORT) may rewrite the one interpretation
-           paragraph. Its text is used only if every number in it is one of the computed numbers and it
-           contains no diagnosis word; otherwise the Layer 1 sentence stays. Nothing leaves this
+           paragraph. Its text is used only if every number in it is one of the computed numbers, it
+           contains no diagnosis word, and it does not call a change within the noise floor "above" it
+           (or the reverse); otherwise the Layer 1 sentence stays. Nothing leaves this
            computer, and no mesh or image is ever given to the model: it sees a few lines of numbers.
 
 Limits (also printed in every report): not a medical device; the noise floor comes from simulated
@@ -267,11 +268,49 @@ def numbers_in(text):
     return [float(n) for n in re.findall(r"\d+(?:\.\d+)?", text)]
 
 
-def validate_text(text, fact_lines):
+ABOVE_WORDS, WITHIN_WORDS = ("above", "exceed"), ("within", "below", "inside", "under")
+
+
+def verdicts_of(pairs):
+    """{value in mm: "above" | "within"} from (mm, above_floor) pairs, for false_claim. above_floor None
+    (no noise floor) is skipped, and so is a value that occurs with both verdicts: in a text it could
+    not be told which one is meant."""
+    out, clash = {}, set()
+    for mm, above in pairs:
+        if above is None:
+            continue
+        key, verdict = float(f"{mm:.1f}"), "above" if above else "within"
+        if out.setdefault(key, verdict) != verdict:
+            clash.add(key)
+    return {k: v for k, v in out.items() if k not in clash}
+
+
+def false_claim(text, verdicts):
+    """The first wrong noise-floor claim in `text` as a reason, or None.
+
+    The number check alone let this through in a real run: "0.4 mm ... all above the noise floor of
+    0.6 mm", with 0.4 within the floor. So: a sentence that uses only "above" words must not contain a
+    value that is within the floor, and the reverse. Deliberately blunt. It errs towards discarding
+    ("not above" is read as "above"), which only costs a fall-back to the fixed sentence. It CANNOT
+    judge a sentence that uses both kinds of word, or a wrong place, order or anything else."""
+    for sentence in re.split(r"(?<=[.!?])\s+", text):
+        low = sentence.lower()
+        said = {name for name, words in (("above", ABOVE_WORDS), ("within", WITHIN_WORDS))
+                if any(w in low for w in words)}
+        if len(said) != 1:
+            continue
+        for n in numbers_in(sentence):
+            if verdicts.get(n, *said) not in said:
+                return f"it described the {n:g} mm change as {said.pop()} the noise floor, but it is {verdicts[n]} it"
+    return None
+
+
+def validate_text(text, fact_lines, verdicts=None):
     """(ok, reason). Text from the language model is acceptable only if it is not empty, has at most
     config max_paragraph_sentences sentences, contains no diagnosis word, and every number in it is one
     of the numbers in the facts. An invented or mis-copied number is the one mistake a report must never
-    make, so a single unknown number discards the whole text."""
+    make, so a single unknown number discards the whole text. With `verdicts` (verdicts_of) a wrong
+    above/within-the-noise-floor claim discards it too (false_claim)."""
     text = text.strip()
     if not text:
         return False, "it was empty"
@@ -286,6 +325,9 @@ def validate_text(text, fact_lines):
         unknown = [n for n in numbers_in(text) if not any(abs(n - a) < 1e-9 for a in allowed)]
         if unknown:
             return False, f"it contained numbers that were not computed: {', '.join(f'{n:g}' for n in unknown)}"
+    wrong = false_claim(text, verdicts or {})
+    if wrong:
+        return False, wrong
     return True, ""
 
 
@@ -301,10 +343,13 @@ def interpretation(analysis, use_llm=None, generate=None):
     """{text, source, note}: the interpretation paragraph, where it came from, and (if the language
     model was not used) why. `generate(model, prompt) -> text` can be replaced in tests."""
     template = " ".join(TEMPLATE.render(**analysis).split())
-    return llm_paragraph(template, facts(analysis), "compares two 3D face scans", use_llm, generate)
+    change = analysis["change"]
+    known = change is not None and change["noise_floor_mm"] is not None
+    verdicts = verdicts_of((change[k]["mm"], change[k]["above_floor"]) for k in ("outward", "inward")) if known else {}
+    return llm_paragraph(template, facts(analysis), "compares two 3D face scans", use_llm, generate, verdicts)
 
 
-def llm_paragraph(template, fact_lines, about, use_llm=None, generate=None):
+def llm_paragraph(template, fact_lines, about, use_llm=None, generate=None, verdicts=None):
     """{text, source, note}: the local language model's paragraph about `fact_lines` if it passes
     validate_text, else the fixed sentence `template` and why. `about` finishes the sentence "a report
     that ...". Shared by the interpretation above and the trend paragraph of src/ai/history.py, so
@@ -324,7 +369,7 @@ def llm_paragraph(template, fact_lines, about, use_llm=None, generate=None):
         except Exception as e:      # layer 1 must always work: no server, no model, timeout -> template
             note = f"The local language model was not available ({type(e).__name__}: {e}); the template sentence was used."
             continue
-        ok, why = validate_text(text, fact_lines)
+        ok, why = validate_text(text, fact_lines, verdicts)
         if ok:
             return {"text": text.strip(), "source": f"local LLM ({model}), numbers checked", "note": None}
         note = f"The local language model's text was discarded because {why}; the template sentence was used."

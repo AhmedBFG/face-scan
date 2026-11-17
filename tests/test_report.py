@@ -106,6 +106,19 @@ def test_llm_text_with_a_wrong_number_is_discarded():
     assert "discarded" in r["note"]
 
 
+def test_llm_text_with_right_numbers_but_a_wrong_noise_floor_claim_is_discarded():
+    lie = "The inward change of 0.4 mm near the chin is above the noise floor."        # 0.4 is within 0.6
+    r = interpretation(analysis(), use_llm=True, generate=lambda model, prompt: lie)
+    assert r["source"] == "template" and "0.4 mm change as above" in r["note"]
+    lie = "The 2.9 mm outward change stays below the noise floor."
+    assert "2.9 mm change as within" in interpretation(analysis(), use_llm=True, generate=lambda m, p: lie)["note"]
+    # a sentence with both kinds of word cannot be attributed and is let through (known gap)
+    mixed = "The 2.9 mm change is above the noise floor and the 0.4 mm change is within it."
+    assert "local LLM" in interpretation(analysis(), use_llm=True, generate=lambda m, p: mixed)["source"]
+    # without a noise floor nothing can be claimed either way, so nothing is checked
+    assert validate_text(lie, facts(analysis(floor=None)))[0]
+
+
 def test_no_ollama_falls_back_to_the_template_and_says_so():
     def down(model, prompt):
         raise ConnectionError("connection refused")

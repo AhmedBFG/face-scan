@@ -67,6 +67,9 @@ def test_trend_paragraph_uses_the_llm_only_when_its_numbers_are_the_stored_ones(
     assert good["text"].startswith("The outward change rose") and "local LLM" in good["source"]
     bad = history.trend_paragraph(h, use_llm=True, generate=lambda m, p: "The change grew by 1.2 mm.")
     assert bad["source"] == "template" and "discarded" in bad["note"]
+    # right numbers, wrong claim (what the real model wrote in its first run): 0.4 mm is within the floor
+    lie = history.trend_paragraph(h, use_llm=True, generate=lambda m, p: "Changes of 2.9 mm, 4.1 mm and 0.4 mm were all above the noise floor.")
+    assert lie["source"] == "template" and "0.4 mm change as above" in lie["note"]
 
 
 def test_a_failed_comparison_is_kept_as_a_gap_and_the_figure_is_drawn(tmp_path):
