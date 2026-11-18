@@ -17,6 +17,10 @@ REPORTS_DIR = ROOT / "reports"
 MODELS_DIR = ROOT / "models"
 
 DEFAULT_MESH = DATA_DIR / "head_mm.ply"
+# 55 real heads of the HUTUBS database (TU Berlin, CC BY 4.0, doi 10.14279/depositonce-8487), prepared
+# with prepare_mesh. A subfolder on purpose: the scripts that take every data/*_mm.ply by default do
+# not pick them up; the network comparisons add them with --hutubs.
+HUTUBS_DIR = DATA_DIR / "hutubs" / "prepared"
 
 # --------------------------------------------------------------------------
 # Mesh preparation
@@ -385,6 +389,14 @@ ANOMALY = {
     "calibration_scans": 20,        # no change: training data, and they set this head's alarm limits
     "false_alarm_scans": 20,        # no change, never seen before: how often does each method cry wolf?
     "random_seed": 7,
+    # With many heads (--hutubs: 58) one network per head would train 58 times on ~4.6 million
+    # patches, about a day on the CPU. Instead the heads are split into `folds` groups (each head is
+    # still judged by a network that never saw it) and every network trains on at most
+    # `max_training_patches`, taken evenly from all its training heads. 160,000 is what a network
+    # trained on with three heads (2 x 80,000), so only the VARIETY of heads changes, not the amount.
+    # With three heads both settings change nothing: it is leave-one-out on all patches, as before.
+    "folds": 5,
+    "max_training_patches": 160_000,
 }
 
 # ----------------------------------------------------------------------------

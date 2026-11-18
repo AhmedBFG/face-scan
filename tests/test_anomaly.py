@@ -37,6 +37,19 @@ def test_the_smoothed_variant_feeds_the_network_the_smoothed_map():
     assert np.allclose(p[p != 0], 1.5)        # 3.0 smoothed / scale 2.0 (pixels off the sheet's edge stay 0)
 
 
+def test_folds_put_every_head_in_one_group_and_the_cap_takes_evenly_from_each_head():
+    assert anomaly.fold_split(3, 5) == [[0], [1], [2]]                        # few heads: plain leave-one-out
+    groups = anomaly.fold_split(58, 5)
+    assert len(groups) == 5 and sorted(i for g in groups for i in g) == list(range(58))
+    from types import SimpleNamespace
+    heads = [SimpleNamespace(calibration=[0, 1], patches=lambda d, k=k: np.full((50, 25), 10.0 * k + d))
+             for k in range(2)]                                              # 2 maps x 50 patches per head
+    rng = np.random.default_rng(0)
+    assert len(anomaly.training_set(heads, 1000, rng)) == 200                 # fits: nothing dropped
+    capped = anomaly.training_set(heads, 60, rng)
+    assert len(capped) == 60 and np.sum(capped[:, 0] < 10) == 30              # 30 from each head
+
+
 def test_a_patch_unlike_the_training_data_scores_higher():
     """Trained on pure noise, the network must rebuild a strong smooth blob worse than any noise patch."""
     rng = np.random.default_rng(0)

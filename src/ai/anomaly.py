@@ -176,7 +176,8 @@ def simulate(name, mesh, seed=None):
     grid = PatchGrid(h.v, np.asarray(h.ref.vertex_normals), centres)
     sites, _, _ = face_sites_with_notes(h.v, config.UP_AXIS)
     seeds = iter(np.random.SeedSequence(seed).spawn(10000))
-    scan = lambda changes: h.scan(changes, np.random.default_rng(next(seeds)))[0]
+    # float32: 88 maps per head; with 58 heads float64 would need about 4.6 GB in all
+    scan = lambda changes: h.scan(changes, np.random.default_rng(next(seeds)))[0].astype(np.float32)
     calibration = [scan([]) for _ in range(cfg["calibration_scans"])]
     fresh = [scan([]) for _ in range(cfg["false_alarm_scans"])]
     bumps = [(site, float(height), centre, scan([(centre, syn["bump_radius_mm"], height)]))
@@ -225,13 +226,36 @@ def evaluate(model, head):
     return out
 
 
-def leave_one_out(heads):
-    """For every head: train on the no-change scans of the OTHER heads, judge on this one.
-    heads: list of Head (at least two). Returns {head name: evaluate(...)}."""
+def fold_split(n, folds):
+    """Indices of n heads in min(n, folds) groups, round robin: with the paths sorted by name,
+    every group gets heads from every source. With n <= folds every head is its own group."""
+    k = min(n, folds)
+    return [list(range(i, n, k)) for i in range(k)]
+
+
+def training_set(heads, max_patches, rng):
+    """The training patches of `heads`, at most max_patches in all, the same number from each head
+    (a head with fewer gives all it has). Nothing is dropped while the total fits."""
+    per = max_patches // len(heads)
+    parts = [training_patches(h) for h in heads]
+    return np.concatenate([p if len(p) <= per else p[rng.choice(len(p), per, replace=False)] for p in parts])
+
+
+def leave_one_out(heads, folds=None, max_patches=None):
+    """Judge every head with a network trained only on OTHER heads.
+
+    The heads are split into config.ANOMALY folds; for each group one network is trained on the
+    no-change scans of all the heads outside it (at most max_training_patches) and judges the heads
+    inside it. With no more heads than folds this is plain leave-one-out.
+    heads: list of Head (at least two). Returns {head name: evaluate(...)}, in the order of `heads`."""
     if len(heads) < 2:
         raise ValueError("leave-one-out needs at least two heads")
-    results = {}
-    for test in heads:
-        model = train(np.concatenate([training_patches(h) for h in heads if h is not test]))
-        results[test.name] = evaluate(model, test)
+    cfg = config.ANOMALY
+    rng = np.random.default_rng(cfg["random_seed"])
+    cap = cfg["max_training_patches"] if max_patches is None else max_patches
+    results = {h.name: None for h in heads}
+    for fold in fold_split(len(heads), cfg["folds"] if folds is None else folds):
+        model = train(training_set([h for i, h in enumerate(heads) if i not in fold], cap, rng))
+        for i in fold:
+            results[heads[i].name] = evaluate(model, heads[i])
     return results

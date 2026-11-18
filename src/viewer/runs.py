@@ -9,6 +9,7 @@ new run of the same mesh only.
 """
 
 import json
+from collections import Counter
 from datetime import datetime
 from pathlib import Path
 
@@ -24,6 +25,38 @@ def load_target(mesh_arg=None):
         raise SystemExit(f"mesh not found: {path}\n(prepare raw meshes first with "
                          "src.core.prepare_mesh)")
     return clean_mesh(load_mesh(path)), path
+
+
+def mesh_paths(meshes, hutubs=False):
+    """The meshes named on the command line, else every data/*_mm.ply; hutubs=True adds the prepared
+    HUTUBS heads (config.HUTUBS_DIR). PowerShell does not expand * for Python, hence the flag."""
+    paths = [Path(m) for m in meshes] or sorted(config.DATA_DIR.glob("*_mm.ply"))
+    if hutubs:
+        extra = sorted(config.HUTUBS_DIR.glob("*_mm.ply"))
+        if not extra:
+            raise SystemExit(f"--hutubs: no prepared heads in {config.HUTUBS_DIR} (see the README)")
+        paths += extra
+    return paths
+
+
+def panel_labels(paths):
+    """{mesh stem: the figure panel it is counted in}. Every head is its own panel, unless HUTUBS heads
+    are among them: then there are two panels, our heads and the HUTUBS heads (58 panels would be
+    unreadable, and the two sources differ: HUTUBS meshes are closed, smooth and denser)."""
+    hutubs = config.HUTUBS_DIR.resolve()
+    group = {Path(p).stem: "HUTUBS" if Path(p).resolve().parent == hutubs else "ours" for p in paths}
+    if "HUTUBS" not in group.values():
+        return {stem: stem for stem in group}
+    count = Counter(group.values())
+    return {stem: f"{g} ({count[g]} heads)" for stem, g in group.items()}
+
+
+def by_panel(results, labels, combine):
+    """{panel label: combine(list of the per-head results counted in it)}, panels in first-seen order."""
+    panels = {}
+    for name, r in results.items():
+        panels.setdefault(labels[name], []).append(r)
+    return {label: combine(rows) for label, rows in panels.items()}
 
 
 def out_dir_for(mesh_path, out_dir=None):

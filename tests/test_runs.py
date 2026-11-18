@@ -33,6 +33,25 @@ def test_out_dir_is_per_mesh_and_overridable(tmp_path, monkeypatch):
     assert (tmp_path / "a_mm").is_dir() and (tmp_path / "custom").is_dir()
 
 
+def test_hutubs_heads_are_added_on_request_and_counted_in_their_own_panel(tmp_path, monkeypatch):
+    ours, hutubs = tmp_path / "data", tmp_path / "data" / "hutubs" / "prepared"
+    hutubs.mkdir(parents=True)
+    for f in (ours / "a_mm.ply", ours / "b_mm.ply", hutubs / "hutubs_pp1_mm.ply"):
+        f.write_text("")
+    monkeypatch.setattr(config, "DATA_DIR", ours)
+    monkeypatch.setattr(config, "HUTUBS_DIR", hutubs)
+    assert [p.name for p in runs.mesh_paths([])] == ["a_mm.ply", "b_mm.ply"]       # default: not included
+    paths = runs.mesh_paths([], hutubs=True)
+    assert runs.panel_labels(paths[:2]) == {"a_mm": "a_mm", "b_mm": "b_mm"}         # one panel per head
+    labels = runs.panel_labels(paths)
+    assert labels == {"a_mm": "ours (2 heads)", "b_mm": "ours (2 heads)", "hutubs_pp1_mm": "HUTUBS (1 heads)"}
+    summed = runs.by_panel({"a_mm": 1, "b_mm": 2, "hutubs_pp1_mm": 5}, labels, sum)
+    assert summed == {"ours (2 heads)": 3, "HUTUBS (1 heads)": 5}
+    monkeypatch.setattr(config, "HUTUBS_DIR", tmp_path / "empty")
+    with pytest.raises(SystemExit, match="no prepared heads"):
+        runs.mesh_paths([], hutubs=True)
+
+
 def test_missing_mesh_gives_clear_error():
     with pytest.raises(SystemExit):
         runs.load_target("data/does_not_exist.ply")
