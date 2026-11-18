@@ -469,8 +469,10 @@ found of 12, baseline / autoencoder on the raw map / autoencoder on the smoothed
 
 Smoothing helped a little at 1 mm (6 of 36 against 1 of 36, on one head only) and removed the false alarms on
 the coarse mesh, but the network then missed 9 of the 108 larger bumps that the raw-map network found all of.
-So noise explains a small part at best, and the baseline (31 of 36 at 1 mm, 107 of 108 above) stays better.
-Why the smoothed network misses large bumps was not investigated.
+On three heads that looked like noise explaining a small part at best; with 55 more heads (see "Results on
+58 heads") smoothing lifted 1 mm detection from 5% to 67%, so noise explains most of it. The baseline (31 of
+36 at 1 mm, 107 of 108 above) stays better. Why the smoothed network misses some large bumps was not
+investigated.
 
 ## Milestone 8: two small classifiers, each against a simple method
 
@@ -522,6 +524,95 @@ made that mistake but could not tell broad from local (22 broad changes were cal
 
 The label describes a shape and never a cause: "broad change" is not "swelling".
 
+## More heads: HUTUBS (55 real heads)
+
+The three network comparisons above were judged on three heads. To test them on many more, the
+comparisons can add 55 real heads from the **HUTUBS** database (Audio Communication Group, TU Berlin):
+3D head meshes made for sound research, free under **CC BY 4.0**. Cite, as its documentation asks:
+F. Brinkmann, M. Dinakaran, R. Pelzer, P. Grosche, D. Voss, S. Weinzierl (2019), "A cross-validated
+database of measured and simulated HRTFs including 3D head meshes and anthropometric features",
+*J. Audio Eng. Soc.*, and the data set: doi [10.14279/depositonce-8487](https://doi.org/10.14279/depositonce-8487).
+
+Getting them (all of it stays in `data/hutubs/`, which git ignores):
+
+1. Download `3D head meshes.zip` (149 MB, MD5 `05987c3bb3574dc4a00aa529764ec404`) from the DepositOnce
+   record and unpack it into `data\hutubs\meshes\`.
+2. Prepare them (about 12 s each, 11 minutes in all):
+
+```powershell
+Get-ChildItem "data\hutubs\meshes\3D head meshes\pp*_3DheadMesh.ply" |
+  Where-Object { $_.BaseName -notmatch '^pp(1|88|96)_' } | ForEach-Object {
+    $s = $_.BaseName -replace '_3DheadMesh$', ''
+    face3d\Scripts\python.exe -m src.core.prepare_mesh $_.FullName --out "data\hutubs\prepared\hutubs_${s}_mm.ply" --units m --up +z --no-figure
+  }
+```
+
+What the files are, as checked here: 58 PLY files in metres, one closed surface each (head, ears and neck,
+cut flat under the neck, no holes), evenly about 1 mm apart, so they were remeshed for the sound
+simulation. Up is +z and the face looks along +x in the files; `prepare_mesh` guessed the up axis wrong
+(it expects shoulders), so `--up +z` is given. Three files are left out: `pp88` is the same file as `pp22`,
+and `pp1` / `pp96` are the same file of a dummy head (FABIAN), not a person. The documentation calls 22/88
+"repeated measurements of a human subject", but that was the sound measurement; the mesh is one scan.
+After preparing, all 55 face +x, have 1,300 or more vertices in every stable region, and pass the
+alignment test (5 checked: 0.06-0.18 degrees, 0.09-0.30 mm). 20 heads are 190-209 mm wide, just over the
+130-190 mm sanity range of `prepare_mesh`: ears that stand out, not a unit error (the units are metres).
+
+They are in a subfolder on purpose: the scripts that take every `data\*_mm.ply` by default do not pick
+them up. The three comparisons add them with `--hutubs` (our heads are named so a stray copy in `data\`
+is not counted twice):
+
+```powershell
+face3d\Scripts\python.exe -m src.viewer.anomaly_figure --hutubs data\female_head_mm.ply data\head_mm.ply data\ten24_head_mm.ply
+face3d\Scripts\python.exe -m src.viewer.change_type_figure --hutubs data\female_head_mm.ply data\head_mm.ply data\ten24_head_mm.ply
+face3d\Scripts\python.exe -m src.viewer.quality_learned_figure --hutubs --scans 20 data\female_head_mm.ply data\head_mm.ply data\ten24_head_mm.ply
+```
+
+Results go to `results\anomaly_hutubs\`, `results\change_type_hutubs\` and `results\quality_learned_hutubs\`
+(one panel for our heads, one for the HUTUBS heads; per-head numbers in `summary.json`).
+
+Why the anomaly comparison changes with many heads: one network per head would train 58 times on about
+4.6 million patches, about a day on the CPU. So the heads are split into 5 groups (each head is still judged
+by a network that never saw it) and each network trains on at most 160,000 patches taken evenly from all its
+training heads, the amount it had with three heads. With three heads both settings change nothing; the
+numbers above were reproduced exactly. The distance maps are kept as float32 to halve the memory.
+The quality comparison uses 20 simulated scans per head instead of 60 (1,160 scans, about an hour).
+
+### Results on 58 heads (our 3 + 55 HUTUBS)
+
+Run on 2026-11-18, about 2 hours on the CPU in all. Every scan is still simulated. "Ours" are judged by
+networks trained on the 57 other heads, so their numbers differ a little from the three-head tables above.
+
+**Anomaly detector** (bumps found; false alarms in no-change scans), baseline / autoencoder on the raw map /
+autoencoder on the smoothed map:
+
+| | 1 mm | 2 mm | 3 mm | 5 mm | false alarms |
+|---|---|---|---|---|---|
+| ours (3 heads, of 36 per height) | 31 / 1 / 7 | 35 / 36 / 32 | 36 / 36 / 32 | 36 / 36 / 34 | 2 / 9 / 1 of 60 |
+| HUTUBS (55 heads, of 660) | 622 / 32 / 440 | 655 / 650 / 643 | 660 / 657 / 653 | 660 / 658 / 657 | 69 / 71 / 57 of 1,100 |
+
+The baseline is still the better method: at 1 mm it finds 94% on HUTUBS against 5% for the raw-map network.
+The finding that changed is the second experiment. On three heads smoothing lifted the network from 1 of
+36 to 7 of 36 at 1 mm and I wrote that noise "explains a small part at best". On 55 heads smoothing lifts it
+from 32 to 440 of 660 (5% to 67%), so the guess that noise swamps the raw-map network was largely right;
+three heads were too few to see it. Above 2 mm all three methods find nearly everything. Note the
+baseline's own false alarm rate: 69 of 1,100 no-change scans (6%) exceeded a limit set as the largest of 20
+earlier scans of that head, so a limit from 20 scans is not a ceiling (as already noted for three heads).
+
+**Change type** (labels right, of 4,640 scans): hand rule 4,355 (94%), network 4,261 (92%). On HUTUBS 4,147
+against 4,067 of 4,400; on ours 208 against 194 of 240. The rule is still ahead, by less than before. Each has
+its own weakness: the rule labels 102 no-change scans and 152 broad changes "misalignment", the network
+labels 144 local changes "broad" and 27 misalignments "no change", but it almost never mistakes a no-change
+scan (1,158 of 1,160 right).
+
+**Quality checker** (usable or not, 20 scans per head): rules 1,153 of 1,160 right with 1 bad scan called usable,
+network 1,149 with 4. Ours: 59 against 58 of 60; HUTUBS: 1,094 against 1,091 of 1,100. 80% of the HUTUBS
+scans are "not usable" by construction, so always answering "not usable" would already score 80%. The rules
+are still slightly better and explain themselves.
+
+Limits specific to these runs: the HUTUBS meshes are smooth, closed and remeshed (about 1 mm apart), so
+they are kinder than a raw scan; the noise is still the simulated 0.3 mm per point; one seed, nothing tuned.
+So "the simple method is as good or better" now holds on 58 heads, but only for simulated scans.
+
 ## Desktop UI (Tkinter)
 
 ```
@@ -555,8 +646,9 @@ it is covered by tests of its helpers and a smoke test of the button states, not
 
 ## Known limits (for the report)
 
-- **The milestone 8 comparisons are one setup each on simulated scans of three heads.** One network size,
-  one seed, nothing tuned. "The simple method is as good or better" holds for these setups only.
+- **The milestone 8 comparisons are one setup each on simulated scans** of three heads, and again of 58
+  (see "Results on 58 heads"). One network size, one seed, nothing tuned. "The simple method is as good or
+  better" holds for these setups only, and never on a real scanner's noise.
 - **The learned quality check is partly circular.** Its truth (0.4 mm noise, 22 mm hole) follows the same
   reasoning the rules' limits came from, so the rules are judged against their own homework. About 4 of 5
   simulated scans were "not usable", so always answering "not usable" would already score about 79%. Only

@@ -42,7 +42,7 @@ def combine(rows):
 
 def draw(results, png, n_heads=None):
     fig, axes = plt.subplots(1, len(results), figsize=(5.2 * len(results), 5.6), sharey=True, squeeze=False)
-    fig.subplots_adjust(left=0.07, right=0.98, top=0.76, bottom=0.2, wspace=0.08)
+    fig.subplots_adjust(left=0.07, right=0.98, top=0.76, bottom=0.27, wspace=0.08)
     for ax, (name, r) in zip(axes[0], results.items()):
         heights = list(r["per_height"])
         x = np.arange(len(heights))
@@ -53,13 +53,15 @@ def draw(results, png, n_heads=None):
             ax.bar_label(bars, [str(r["per_height"][h][method]) for h in heights], fontsize=8.5)
         fa, n = r["false_alarms"], r["false_alarm_scans"]
         ax.set_title(f"{name.removesuffix('_mm')}  (bars: bumps found of {r['per_height'][heights[0]]['n']})\n"
-                     f"false alarms in {n} no-change scans: baseline {fa['baseline']}, "
-                     f"raw {fa['autoencoder']}, smoothed {fa['autoencoder_smoothed']}", fontsize=10)
+                     f"false alarms in {n} no-change scans:\n"
+                     f"baseline {fa['baseline']}, raw {fa['autoencoder']}, smoothed {fa['autoencoder_smoothed']}",
+                     fontsize=10)
         ax.set_xticks(x, [f"{h} mm" for h in heights])
         ax.set_xlabel("height of the simulated bump")
         ax.set_ylim(0, 112)
     axes[0][0].set_ylabel("bumps found (%)")
-    fig.legend(*axes[0][0].get_legend_handles_labels(), fontsize=9, loc="upper right", bbox_to_anchor=(0.98, 0.99))
+    fig.legend(*axes[0][0].get_legend_handles_labels(), fontsize=9, loc="lower center", ncol=3,
+               bbox_to_anchor=(0.5, 0.04))
     P.figure_header(fig, "Anomaly detector: autoencoder against the simple baseline",
                     "Each head is judged by a network trained on the other heads only. Same simulated scans, "
                     "same rule for the alarm limit.")

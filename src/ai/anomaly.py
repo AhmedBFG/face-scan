@@ -26,8 +26,9 @@ Training is tested fairly by leaving one head out: the network never sees the he
 Second experiment (smoothed()): the same network on the SMOOTHED map, to test the guess that the first
 one lost because its score was mostly single-vertex noise. Result on the three heads: 1 mm bumps found
 6 of 36 (raw map 1, baseline 31), but it then MISSED 9 of the 108 larger bumps that the raw-map network
-found all of. So the guess explains a small part at best, and the baseline stays the better method.
-Why the smoothed network misses large bumps was not investigated.
+found all of. On 55 more heads (HUTUBS) smoothing lifted 1 mm detection from 5% to 67% (baseline 94%),
+so the noise guess was largely right, and the baseline stays the better method. Why the smoothed network
+misses some large bumps was not investigated.
 
 Limits: every scan is simulated (independent noise per vertex, rigid motion, smooth round bumps);
 three heads; a real scanner's noise has patterns this network was never shown and would flag. Runs
