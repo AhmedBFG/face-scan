@@ -264,8 +264,9 @@ def facts(analysis):
 
 
 def numbers_in(text):
-    """Every number written in `text`, as floats, in order."""
-    return [float(n) for n in re.findall(r"\d+(?:\.\d+)?", text)]
+    """Every number written in `text`, as floats, in order. The 3 in "3D" (or 2D) is a word, not a
+    measurement; without this exception a model that writes "3D scans" is rejected for an invented number."""
+    return [float(n) for n in re.findall(r"\d+(?:\.\d+)?(?!\d|[dD]\b)", text)]
 
 
 ABOVE_WORDS, WITHIN_WORDS = ("above", "exceed"), ("within", "below", "inside", "under")
@@ -339,6 +340,29 @@ def _ollama_generate(model, prompt):
     return client.generate(model=model, prompt=prompt, options={"temperature": 0}, keep_alive=0)["response"]
 
 
+def _gemini_generate(model, prompt):
+    """One answer from the Gemini API (free tier). Plain urllib so no new package is needed. The key
+    comes from an environment variable; a missing key raises, which makes the caller fall back."""
+    import json, os, urllib.request
+    key = os.environ.get(config.REPORT["gemini_key_env"])
+    if not key:
+        raise RuntimeError(f"{config.REPORT['gemini_key_env']} is not set")
+    req = urllib.request.Request(
+        f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
+        data=json.dumps({"contents": [{"parts": [{"text": prompt}]}],
+                         "generationConfig": {"temperature": 0}}).encode(),
+        headers={"x-goog-api-key": key, "Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=config.REPORT["llm_timeout_s"]) as r:
+        return json.load(r)["candidates"][0]["content"]["parts"][0]["text"]
+
+
+def _generate(model, prompt):
+    """Route a model name to its provider: the configured Gemini model goes to the API, the rest to Ollama."""
+    if model == config.REPORT["gemini_model"]:
+        return _gemini_generate(model, prompt)
+    return _ollama_generate(model, prompt)
+
+
 def interpretation(analysis, use_llm=None, generate=None):
     """{text, source, note}: the interpretation paragraph, where it came from, and (if the language
     model was not used) why. `generate(model, prompt) -> text` can be replaced in tests."""
@@ -361,20 +385,26 @@ def llm_paragraph(template, fact_lines, about, use_llm=None, generate=None, verd
               + "\n".join(f"- {line}" for line in fact_lines)
               + f"\nRules: at most {config.REPORT['max_paragraph_sentences']} sentences. Use only the numbers in the "
                 "facts, exactly as written. Describe only: never give a diagnosis, a cause or advice. Plain text.")
-    generate = generate or _ollama_generate
-    note = ""
-    for model in (config.REPORT["llm_model"], config.REPORT["llm_fallback_model"]):
+    generate = generate or _generate
+    notes = []                      # one line per model that failed, so no provider's failure is hidden
+    models = (config.REPORT["llm_model"], config.REPORT["llm_fallback_model"])
+    if config.REPORT["llm_provider"] == "gemini":
+        models = (config.REPORT["gemini_model"],) + models
+    for model in models:
+        remote = model == config.REPORT["gemini_model"]
+        label = "Gemini API" if remote else "local language model"
         try:
             text = generate(model, prompt)
-        except Exception as e:      # layer 1 must always work: no server, no model, timeout -> template
-            note = f"The local language model was not available ({type(e).__name__}: {e}); the template sentence was used."
+        except Exception as e:      # layer 1 must always work: no key, no server, no model, timeout -> next/template
+            notes.append(f"The {label} ({model}) was not available ({type(e).__name__}: {e}).")
             continue
         ok, why = validate_text(text, fact_lines, verdicts)
         if ok:
-            return {"text": text.strip(), "source": f"local LLM ({model}), numbers checked", "note": None}
-        note = f"The local language model's text was discarded because {why}; the template sentence was used."
+            return {"text": text.strip(), "source": f"{'Gemini API' if remote else 'local LLM'} ({model}), numbers checked",
+                    "note": None}
+        notes.append(f"The {label}'s text was discarded because {why}.")
         break
-    return {"text": template, "source": "template", "note": note}
+    return {"text": template, "source": "template", "note": " ".join(notes) + " The template sentence was used."}
 
 
 # ----------------------------------------------------------------------------

@@ -285,6 +285,14 @@ QUALITY = {
 # --------------------------------------------------------------------------
 REPORT = {
     "use_local_llm": True,                  # falls back to template text if False/unavailable
+    # "gemini" tries Google's free-tier API first, then the local Ollama models below; "ollama" is local only.
+    # Only the computed numbers (text) are sent, never meshes or images. The key is read from the
+    # environment variable named below, never stored in the repo. Free tiers may log/train on prompts.
+    "llm_provider": "gemini",
+    # gemini-2.5-* return 404 for new accounts (Nov 2026); the bigger 3.x flash models gave 503 (overloaded)
+    # on the free tier, the lite model answered. Any failure falls back to the local models.
+    "gemini_model": "gemini-3.5-flash-lite",
+    "gemini_key_env": "GEMINI_API_KEY",
     "ollama_host": "http://localhost:11434",
     "llm_model": "qwen2.5:3b",              # 4 GB VRAM: stay at ~3B parameters
     "llm_fallback_model": "qwen2.5:1.5b",

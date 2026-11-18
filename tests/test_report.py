@@ -96,7 +96,7 @@ def test_good_llm_text_is_used():
         return "The scan shows a 2.9 mm outward change near the right cheek, above the 0.6 mm noise floor."
 
     r = interpretation(analysis(), use_llm=True, generate=fake)
-    assert r["text"].startswith("The scan shows") and "local LLM" in r["source"]
+    assert r["text"].startswith("The scan shows") and "numbers checked" in r["source"]
     assert len(calls) == 1 and "2.9" in calls[0][1]                  # the prompt carried the numbers
 
 
@@ -104,6 +104,17 @@ def test_llm_text_with_a_wrong_number_is_discarded():
     r = interpretation(analysis(), use_llm=True, generate=lambda model, prompt: "A change of 4.2 mm was found.")
     assert r["source"] == "template" and "4.2" not in r["text"]
     assert "discarded" in r["note"]
+
+
+def test_3d_is_a_word_not_a_number_but_a_real_number_next_to_it_still_counts():
+    assert numbers_in("two 3D and 2D scans, 2.9 mm, 12 mm, 3.0 mm.") == [2.9, 12.0, 3.0]
+
+
+def test_note_lists_every_model_that_failed():
+    def boom(model, prompt):
+        raise RuntimeError(f"down {model}")
+    note = interpretation(analysis(), use_llm=True, generate=boom)["note"]
+    assert note.count("not available") >= 2 and "template sentence was used" in note
 
 
 def test_llm_text_with_right_numbers_but_a_wrong_noise_floor_claim_is_discarded():
@@ -114,7 +125,7 @@ def test_llm_text_with_right_numbers_but_a_wrong_noise_floor_claim_is_discarded(
     assert "2.9 mm change as within" in interpretation(analysis(), use_llm=True, generate=lambda m, p: lie)["note"]
     # a sentence with both kinds of word cannot be attributed and is let through (known gap)
     mixed = "The 2.9 mm change is above the noise floor and the 0.4 mm change is within it."
-    assert "local LLM" in interpretation(analysis(), use_llm=True, generate=lambda m, p: mixed)["source"]
+    assert "numbers checked" in interpretation(analysis(), use_llm=True, generate=lambda m, p: mixed)["source"]
     # without a noise floor nothing can be claimed either way, so nothing is checked
     assert validate_text(lie, facts(analysis(floor=None)))[0]
 

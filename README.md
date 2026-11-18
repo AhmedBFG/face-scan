@@ -275,11 +275,15 @@ it is at least 95 mm wide. A failed alignment (`icp_align` raises) is not a cras
 verdict and the PDF is written without a heatmap.
 
 The interpretation paragraph has two layers. Layer 1 is a fixed sentence filled with the computed numbers
-(jinja2) and always works. Layer 2 (leave out `--no-llm`) asks a local model through Ollama (`qwen2.5:3b`,
-nothing leaves the computer, the model sees a few lines of numbers and never a mesh or image) to write the
-paragraph. Its text is used only if every number in it is one of the computed numbers, it has at most three
-sentences and no diagnosis word; otherwise, or when Ollama is not running, the Layer 1 sentence is used and
-the report says why. Do not run it together with the viewer (4 GB of video memory).
+(jinja2) and always works. Layer 2 (leave out `--no-llm`) asks a language model to write the paragraph.
+With `llm_provider = "gemini"` in `config.py` (the default) it first tries the free-tier Gemini API
+(`gemini-3.5-flash-lite`, key in the `GEMINI_API_KEY` environment variable), then a local model through
+Ollama (`qwen2.5:3b`, then `1.5b`). With `"ollama"` nothing leaves the computer. In both cases the model sees
+only a few lines of numbers, never a mesh or image; note that free API tiers may log prompts. Its text is
+used only if every number in it is one of the computed numbers, it has at most three sentences and no
+diagnosis word; otherwise, or when no model is reachable, the Layer 1 sentence is used and the report says
+why. Do not run the local model together with the viewer (4 GB of video memory). The free Gemini tier
+can answer 503 (busy) or drop a model name (the 2.5 models already return 404), so the fallback matters.
 
 Demo results (simulated second scan, noise floor from milestone 3):
 

@@ -64,7 +64,7 @@ def test_trend_paragraph_uses_the_llm_only_when_its_numbers_are_the_stored_ones(
     t = history.trend_paragraph(h, use_llm=False)
     assert "from 2.9 mm to 4.1 mm" in t["text"] and "2 of 2 scans" in t["text"] and "1 scan(s) could not" in t["text"]
     good = history.trend_paragraph(h, use_llm=True, generate=lambda m, p: "The outward change rose from 2.9 mm to 4.1 mm.")
-    assert good["text"].startswith("The outward change rose") and "local LLM" in good["source"]
+    assert good["text"].startswith("The outward change rose") and "numbers checked" in good["source"]
     bad = history.trend_paragraph(h, use_llm=True, generate=lambda m, p: "The change grew by 1.2 mm.")
     assert bad["source"] == "template" and "discarded" in bad["note"]
     # right numbers, wrong claim (what the real model wrote in its first run): 0.4 mm is within the floor

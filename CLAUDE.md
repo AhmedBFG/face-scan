@@ -71,7 +71,12 @@ same time as the viewer or any GPU training job.
 * Validate the LLM text: every number in it must match the computed values.
 Otherwise discard it and use the template sentence.
 * If Ollama is not running, fall back to Layer 1 and note this in the report.
-* Never use any paid or key-based API. Never send meshes or face images anywhere.
+* Layer 2 may first try a FREE-tier Gemini API (`llm_provider` in `config.py`, key in the
+`GEMINI_API_KEY` environment variable, never in the repo). Any failure (no key, 404, 503,
+timeout) falls back to Ollama, then to the template. Only the short list of computed
+numbers is sent, and the same number check applies to its text.
+* Never use any paid API or put a key in the repo. Never send meshes or face images
+anywhere. Free tiers may log prompts, so keep prompts to numbers only.
 * The AI never claims a diagnosis. Interpretation is descriptive, for example
 "3 mm outward change near the left cheek, above the noise floor of 0.8 mm".
 
