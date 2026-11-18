@@ -522,6 +522,37 @@ made that mistake but could not tell broad from local (22 broad changes were cal
 
 The label describes a shape and never a cause: "broad change" is not "swelling".
 
+## Desktop UI (Tkinter)
+
+```
+face3d\Scripts\python.exe -m src.ui.app
+```
+
+A window with two tabs, so the tools can be used without typing commands. Tkinter is part of Python:
+nothing was installed.
+
+* **Compare two scans**: choose a first and a second scan (leave the second blank for a simulated change,
+  or press "Simulated demo"), optionally a person name and the date of the second scan (the result is
+  then added to that person's history), and tick whether a language model may write the interpretation.
+  The window shows the quality verdict with every check, the noise floor, the largest outward and
+  inward change, the interpretation with its source (Gemini, local model or template) and the heatmap.
+  "Open PDF report" opens `reports/...pdf`; "Open 3D viewer" starts the Open3D window in its own process.
+* **History of a person**: pick a saved person (or "Simulated demo history") to see the table of
+  comparisons and the trend figure. The language-model rewrite of the trend sentence is off by default.
+
+How it works and why: the window does no measuring. Every button runs the same command-line tool
+(`src.ai.report`, `src.ai.history`, `src.viewer.demo`) as a separate process and shows what it wrote
+(`results/<scan>/summary.json`, the PNG figures). So the UI and the command line cannot disagree, the
+window stays responsive during the roughly one-minute comparison, and Open3D rendering stays out of the
+Tk process. All buttons are disabled while a job runs (the 4 GB GPU is not shared between the local
+model and the viewer). Settings are in `config.UI`. Figure: `results/ui_compare.png`.
+
+Limits: Windows only for "Open PDF" (`os.startfile`); a comparison takes about a minute and cannot be
+cancelled (it stops after `config.UI["job_timeout_s"]`); the heatmap is shown shrunk by a whole number to
+fit, so small text in it needs the PDF or `results/<scan>/m5_heatmap.png`; the window shows what the CLI
+wrote, so a failed run shows only the last lines of its error output. The window itself is a thin shell:
+it is covered by tests of its helpers and a smoke test of the button states, not by click-by-click tests.
+
 ## Known limits (for the report)
 
 - **The milestone 8 comparisons are one setup each on simulated scans of three heads.** One network size,

@@ -571,7 +571,8 @@ def run(ref_arg=None, later_arg=None, use_llm=None, out_pdf=None, subject=None, 
     update_summary(out, ref_path, ref, "report", {
         "second_scan": later_file, "simulated": analysis["simulated"], "quality": analysis["quality"],
         "alignment": analysis["alignment"], "change": analysis["change"],
-        "interpretation_source": interp["source"], "pdf": str(pdf)})
+        "interpretation_source": interp["source"], "interpretation": interp["text"],
+        "interpretation_note": interp["note"], "pdf": str(pdf)})
     if subject:
         history.add_entry(subject, analysis, when)
     return analysis, pdf

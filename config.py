@@ -325,6 +325,16 @@ VIEWER = {
 }
 
 # ----------------------------------------------------------------------------
+# Desktop UI (src/ui/app.py, Tkinter: part of Python, nothing to install)
+# ----------------------------------------------------------------------------
+UI = {
+    "window": "1180x820",
+    "image_max_px": 520,                    # shown images are shrunk by whole numbers to fit this width
+    "job_timeout_s": 900,                   # a comparison that runs longer than this is stopped
+    "history_llm_default": False,           # the trend paragraph passed a false claim once: opt-in
+}
+
+# ----------------------------------------------------------------------------
 # History tracker (milestone 7, src/ai/history.py)
 # ----------------------------------------------------------------------------
 HISTORY = {
