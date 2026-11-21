@@ -18,3 +18,6 @@ ollama
 # Anomaly detector (milestone 7b). CPU build is enough (the model is tiny):
 #   pip install torch --index-url https://download.pytorch.org/whl/cpu
 torch
+
+# Desktop window (Pillow is also needed by matplotlib and reportlab; listed because the window imports it)
+pillow

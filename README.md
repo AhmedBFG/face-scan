@@ -684,9 +684,16 @@ nothing was installed.
 * **Compare two scans**: choose a first and a second scan (leave the second blank for a simulated change,
   or press "Simulated demo"), optionally a person name and the date of the second scan (the result is
   then added to that person's history), and tick whether a language model may write the interpretation.
-  The window shows the quality verdict with every check, the noise floor, the largest outward and
-  inward change, the interpretation with its source (Gemini, local model or template) and the heatmap.
-  "Open PDF report" opens `reports/...pdf`; "Open 3D viewer" starts the Open3D window in its own process.
+  The two scan boxes are lists of the prepared heads (`data/` and `data/hutubs/prepared/`); Browse picks any
+  other file. The result is a dashboard: a coloured **verdict banner** (green PASS, orange WARN, red FAIL,
+  with the reason), three **number cards** (noise floor, largest outward change, largest inward change, each
+  with "ABOVE the noise floor", "Within the noise floor" or "No noise floor to judge it"), the **checks as a
+  table** (select a row to read its reason), the heatmap, and "What this says" (the interpretation with its
+  source: Gemini, local model or template). "Full text" switches to the same result as plain text.
+  Click the heatmap to open it full size. "Measure noise floor" measures the first scan's noise floor
+  (simulated, about 20 s). "Open PDF report" opens `reports/...pdf`; "Open 3D viewer" starts the Open3D
+  window in its own process and says so in the status line if the viewer cannot start (reason from
+  `logs/viewer.log`).
 * **History of a person**: pick a saved person (or "Simulated demo history") to see the table of
   comparisons and the trend figure. The language-model rewrite of the trend sentence is off by default.
 
@@ -708,14 +715,24 @@ A mesh gets no noise floor until one has been measured, so a new head said "no n
 the **Measure noise floor** button now runs `src.viewer.validation_figure` on the first scan (about 20 s,
 simulated scans; the 0.3 mm independent noise of `config.SYNTHETIC`, see the noise sweep for what that
 leaves out) and shows the result; the next comparison uses it.
-Still open: the "Open 3D viewer" button says "started" even when the viewer exits at once (two different
-heads), the reason only appears in the console.
+The "Open 3D viewer" button used to say "started" even when the viewer exited at once (two different heads);
+it now reports the reason.
 
-Limits: Windows only for "Open PDF" (`os.startfile`); a comparison takes about a minute and cannot be
-cancelled (it stops after `config.UI["job_timeout_s"]`); the heatmap is shown shrunk by a whole number to
-fit, so small text in it needs the PDF or `results/<scan>/m5_heatmap.png`; the window shows what the CLI
-wrote, so a failed run shows only the last lines of its error output. The window itself is a thin shell:
-it is covered by tests of its helpers and a smoke test of the button states, not by click-by-click tests.
+Look (second pass, checked with screenshots at 125% display scaling): the window is now DPI-aware (before,
+Windows enlarged it as a picture, so every letter was slightly blurry), uses Segoe UI, and fits itself to
+the screen. The first dashboard hung the layout: a label that wraps to its container's width must not also
+request that width, or the layout never settles (caught by the window test); wrapping labels request one
+character and stretch instead. Heatmaps are resized with Pillow (LANCZOS, white margins trimmed) instead of
+shrunk by a whole number (a 1690 px figure used to come out 422 px wide and unreadable). The icon is drawn
+by `src/ui/icon.py` (`python -m src.ui.icon` writes `src/ui/icon.ico`, which `make_shortcut.ps1` uses).
+
+Limits: Windows only for "Open PDF" (`os.startfile`) and for the DPI call; a comparison takes about a minute
+and cannot be cancelled (it stops after `config.UI["job_timeout_s"]`); small text inside the heatmap is
+still small at this size, click it to open it full size; the window shows what the CLI wrote, so a failed
+run shows only the last lines of its error output; the result area is not scrollable, so on a screen under
+about 900 pixels high the bottom (the "why" line of the checks) can be cut off. The window itself is a thin
+shell: it is covered by tests of its helpers, of the dashboard and image widgets and a smoke test of the
+button states, not by click-by-click tests.
 
 ## Known limits (for the report)
 

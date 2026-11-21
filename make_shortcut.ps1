@@ -7,7 +7,8 @@ $link = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path $desktop
 $link.TargetPath = Join-Path $root "launch_ui.bat"
 $link.WorkingDirectory = $root
 $link.WindowStyle = 7                     # minimised: the .bat closes at once, so no window is seen
-$link.IconLocation = "$env:SystemRoot\System32\imageres.dll,109"   # a generic 3D-looking icon from Windows
+$ico = Join-Path $root "src\ui\icon.ico"   # made by: python -m src.ui.icon
+if (Test-Path $ico) { $link.IconLocation = $ico } else { $link.IconLocation = "$env:SystemRoot\System32\imageres.dll,109" }
 $link.Description = "Compare face scans (non-clinical prototype)"
 $link.Save()
 Write-Output "Shortcut made: $($link.FullName)"

@@ -349,8 +349,13 @@ VIEWER = {
 # Desktop UI (src/ui/app.py, Tkinter: part of Python, nothing to install)
 # ----------------------------------------------------------------------------
 UI = {
-    "window": "1180x820",
-    "image_max_px": 520,                    # shown images are shrunk by whole numbers to fit this width
+    "window": (1320, 860),                  # size in pixels at 100% display scaling; scaled and fitted to the screen
+    "font": "Segoe UI", "mono_font": "Consolas",
+    # Colours: the three verdict colours are those of the PDF report (src/ai/report.py VERDICT_COLOR).
+    "colors": {"pass": "#1b9e77", "warn": "#e8710a", "fail": "#c0392b",
+               "text": "#1f2933", "muted": "#6b7280", "card": "#ffffff", "line": "#d0d5dd",
+               "above": "#0f766e",          # a change above the noise floor
+               "unknown": "#b45309"},       # no noise floor measured yet: neither above nor within
     "job_timeout_s": 900,                   # a comparison that runs longer than this is stopped
     "history_llm_default": False,           # the trend paragraph passed a false claim once: opt-in
 }

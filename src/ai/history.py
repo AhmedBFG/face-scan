@@ -169,7 +169,7 @@ def save_trend(history, png):
     simulated = any(e["simulated"] for e in entries)
     P.figure_header(fig, f"History of '{history['subject']}'" + (" - SIMULATED scans, no real change" if simulated else ""),
                     f"Every point is one later scan compared against the first scan ({history['reference']}).")
-    P.figure_footer(fig, "Landmark distances jitter by 1-3 mm from scan to scan; identity of the person is not checked.")
+    P.figure_footer(fig, "Landmark distances jitter by 1-3 mm from scan to scan; who the person is: see the identity check in the report.")
     Path(png).parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(png, dpi=130)
     plt.close(fig)

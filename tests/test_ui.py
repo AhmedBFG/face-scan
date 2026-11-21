@@ -4,8 +4,12 @@ import tkinter
 import pytest
 
 import config
-from src.ui.app import (App, compare_args, format_floor, format_report, history_args, summary_file, tail,
-                        validation_args)
+from pathlib import Path
+
+from PIL import Image
+
+from src.ui.app import (App, compare_args, dashboard, format_floor, format_report, history_args, mesh_choices,
+                        summary_file, tail, validation_args)
 
 SECTION = {
     "simulated": True, "interpretation": "The largest outward change is 2.4 mm.", "interpretation_source": "template",
@@ -64,17 +68,62 @@ def test_validation_args_and_the_noise_floor_text():
     assert "none of the heights" in nothing
 
 
+def test_dashboard_has_a_banner_three_cards_and_judges_each_change_against_the_floor():
+    d = dashboard(SECTION)
+    assert d["verdict"] == "warn" and d["headline"] == "Compare with care" and "rough" in d["reason"]
+    floor, outward, inward = d["cards"]
+    assert floor["value"] == "0.60 mm" and outward["value"] == "2.4 mm" and outward["note"] == "Near the right cheek"
+    assert (outward["kind"], inward["kind"]) == ("above", "within") and "ABOVE" in outward["badge"]
+    assert d["checks"] == [("first scan", "noise", "warn", "rough")] and d["simulated"] is True
+    assert d["source"] == "Source: template. The Gemini API was not available."
+
+
+def test_dashboard_without_a_noise_floor_or_without_alignment():
+    unknown = dashboard({**SECTION, "change": {**SECTION["change"], "noise_floor_mm": None,
+                                               "outward": {**SECTION["change"]["outward"], "above_floor": False}}})
+    assert unknown["cards"][0]["value"] == "not measured" and unknown["cards"][0]["kind"] == "unknown"
+    assert [c["kind"] for c in unknown["cards"][1:]] == ["unknown", "unknown"]       # neither above nor within
+    failed = dashboard({**SECTION, "change": None, "quality": {"verdict": "fail", "checks": [
+        {"scan": "both scans", "name": "alignment", "verdict": "fail", "reason": "residual 4.9 mm"}]}})
+    assert failed["cards"] == [] and failed["headline"] == "Do not rely on this comparison"
+    assert failed["reason"] == "both scans, alignment: residual 4.9 mm"
+    assert dashboard({**SECTION, "quality": {"verdict": "pass", "checks": []}})["reason"] == "All quality checks passed."
+
+
+def test_mesh_choices_lists_the_ply_files_of_the_folders(tmp_path):
+    (tmp_path / "a").mkdir()
+    for name in ("a/x_mm.ply", "b_mm.ply", "a/notes.txt"):
+        (tmp_path / name).parent.mkdir(exist_ok=True)
+        (tmp_path / name).write_text("")
+    assert [Path(p).name for p in mesh_choices([tmp_path / "a", tmp_path, tmp_path / "missing"])] == ["x_mm.ply", "b_mm.ply"]
+
+
 def test_tail_keeps_the_last_lines():
     assert tail("\n".join(str(i) for i in range(30)), 3) == "27\n28\n29"
 
 
-def test_window_builds_and_runs_its_buttons_without_crashing():
+def test_window_builds_and_runs_its_buttons_without_crashing(tmp_path):
     try:
         app = App()
     except tkinter.TclError:
         pytest.skip("no display")
     try:
         app.update()
+        assert "Run comparison" in app.compare_text.get("1.0", "end")           # the empty-state hint
+        app._show_dashboard(SECTION)                                            # the dashboard fills its table
+        app.update()
+        assert len(app.dashboard.table.get_children()) == 1 and app.dashboard.headline.cget("text") == "Compare with care"
+        app.full_text.set(True)
+        app._section = SECTION
+        app._toggle_full()
+        assert "Scan quality: WARN" in app.compare_text.get("1.0", "end")       # "Full text" shows the plain text
+        png = tmp_path / "wide.png"
+        Image.new("RGB", (1690, 754), "red").save(png)
+        app.compare_img.set(png)
+        app.update()
+        assert app.compare_img.image is not None and app.compare_img.image.width() <= 1690
+        app.compare_img.set(None)
+        assert app.compare_img.image is None
         app._set_busy(True, "x")
         assert str(app.run_btn["state"]) == "disabled"
         app._set_busy(False)
