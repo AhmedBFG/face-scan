@@ -4,7 +4,8 @@ import tkinter
 import pytest
 
 import config
-from src.ui.app import App, compare_args, format_report, history_args, summary_file, tail
+from src.ui.app import (App, compare_args, format_floor, format_report, history_args, summary_file, tail,
+                        validation_args)
 
 SECTION = {
     "simulated": True, "interpretation": "The largest outward change is 2.4 mm.", "interpretation_source": "template",
@@ -48,6 +49,19 @@ def test_format_report_without_alignment_or_noise_floor():
     assert "not measured yet" in unknown
     # without a noise floor a change is neither "within the noise" nor above it: the window must not claim it
     assert "within the noise" not in unknown and "no noise floor to judge it" in unknown
+
+
+def test_validation_args_and_the_noise_floor_text():
+    assert validation_args("a.ply") == ["-m", "src.viewer.validation_figure", "a.ply"]
+    assert validation_args("")[-1] == str(config.DEFAULT_MESH)
+    t = format_floor({"noise_floor_mm": 0.327, "noise_repeats": 20, "smallest_height_always_found_mm": 1.0,
+                      "settings": {"sensor_noise_mm": 0.3},
+                      "per_height": {"1": {"detected": 12, "n": 12}, "2": {"detected": 11, "n": 12}}})
+    assert "Noise floor: 0.33 mm" in t and "SIMULATED (0.3 mm per point, independent)" in t
+    assert "1 mm: 12 of 12" in t and "2 mm: 11 of 12" in t and "always found: 1 mm" in t
+    nothing = format_floor({"noise_floor_mm": 2.0, "noise_repeats": 20, "settings": {"sensor_noise_mm": 1.0},
+                            "smallest_height_always_found_mm": None, "per_height": {}})
+    assert "none of the heights" in nothing
 
 
 def test_tail_keeps_the_last_lines():

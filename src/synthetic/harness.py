@@ -156,12 +156,28 @@ class Harness:
         return np.where(den > 0, num / np.maximum(den, 1e-9), 0.0)
 
     # --- one simulated scan ------------------------------------------------
+    def noise(self, rng):
+        """Position noise (n_vertices x 3, mm) of one simulated scan, standard deviation sensor_noise_mm.
+
+        'independent': each vertex and axis has its own Gaussian value. 'smooth': that noise averaged over
+        each vertex's smoothing_neighbours nearest vertices (the same operator the change measurement
+        uses) and scaled back to the same standard deviation. It then varies slowly over the surface, so
+        averaging 30 neighbours, which removes independent noise, removes almost none of it: it is the
+        harder case, and what real noise looks like more than independent noise does.
+        shortcut: one correlation length (the smoothing patch, ~6 mm); upgrade when a real scan's noise
+        has been measured."""
+        sigma = self.cfg["sensor_noise_mm"]
+        if self.cfg.get("noise_kind", "independent") != "smooth":
+            return rng.normal(0.0, sigma, self.v.shape)
+        wave = self._W @ rng.normal(0.0, 1.0, self.v.shape)
+        return wave * (sigma / wave.std())
+
     def scan(self, changes, rng, after=None):
         """Simulated later scan -> (signed distance per vertex after alignment, alignment rmse).
         `after`: optional 4x4 motion applied AFTER the alignment, i.e. a deliberate leftover
         misalignment (used by src/ai/change_type.py); the rmse returned is from before it."""
         later = apply_changes(self.ref, changes) if changes else o3d.geometry.TriangleMesh(self.ref)
-        noise = rng.normal(0.0, self.cfg["sensor_noise_mm"], self.v.shape)
+        noise = self.noise(rng)
         later.vertices = o3d.utility.Vector3dVector(np.asarray(later.vertices) + noise)
 
         later.transform(random_motion(rng, self.cfg))
@@ -239,7 +255,8 @@ class Harness:
             noise_floor_mean_mm=float(np.mean(peaks)) if peaks else 0.0,
             noise_vertex_p95_mm=float(np.mean(p95s)) if p95s else 0.0,
             noise_repeats=noise_repeats,
-            settings={"sensor_noise_mm": c["sensor_noise_mm"], "bump_radius_mm": radius,
+            settings={"sensor_noise_mm": c["sensor_noise_mm"], "noise_kind": c.get("noise_kind", "independent"),
+                      "bump_radius_mm": radius,
                       "heights_mm": heights, "trials_per_cell": trials,
                       "smoothing_neighbours": c["smoothing_neighbours"],
                       "max_rotation_deg": c["max_rotation_deg"], "max_shift_mm": c["max_shift_mm"],

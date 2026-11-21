@@ -613,6 +613,57 @@ Limits specific to these runs: the HUTUBS meshes are smooth, closed and remeshed
 they are kinder than a raw scan; the noise is still the simulated 0.3 mm per point; one seed, nothing tuned.
 So "the simple method is as good or better" now holds on 58 heads, but only for simulated scans.
 
+## Noise sweep: what the pipeline can see if the scanner is noisier (milestone 9)
+
+Every result above used one guessed noise: 0.3 mm per point, independent for every point. No real scanner
+was measured, so this repeats the bump validation (bumps of 1, 2, 3 and 5 mm at four sites, noise floor
+from 20 no-change scans) at several noise levels and for a second kind of noise. `src/viewer/noise_sweep.py`
+(settings in `NOISE_SWEEP`, the noise model is `Harness.noise`); about 4 minutes per head, CPU only:
+
+```powershell
+face3d\Scripts\python.exe -m src.viewer.noise_sweep data\head_mm.ply data\female_head_mm.ply data\ten24_head_mm.ply --hutubs-sample 2
+```
+
+- **Independent noise:** every point has its own noise (the old assumption).
+- **Smooth noise:** the same size, but neighbouring points move together (a slow wave over about 6 mm),
+  closer to how a real scanner, or a scanner app that smooths its output, behaves. Made by averaging
+  independent noise over each point's 30 nearest points and scaling back to the same size.
+
+Result on 5 heads (head_mm, female_head, ten24_head, two HUTUBS heads; 12 bumps per height and head, so 60
+per height), figure `results/noise_sweep/m9_noise_sweep.png`:
+
+| noise | level (mm) | noise floor (mm) | found at 1 mm | found at 2 mm | found at 3 mm | found at 5 mm | smallest always found | quality check on this noise |
+|---|---|---|---|---|---|---|---|---|
+| independent | 0.3 | 0.50 (max 0.62) | 97% | 100% | 100% | 100% | 2 mm | PASS |
+| independent | 0.6 | 0.84 (max 1.04) | 55% | 98% | 98% | 100% | 5 mm | WARN |
+| independent | 1.0 | 1.41 (max 1.99) | 20% | 70% | 95% | 100% | 5 mm | FAIL |
+| independent | 1.5 | 1.98 (max 2.77) | 2% | 35% | 75% | 100% | 5 mm | FAIL |
+| smooth | 0.3 | 1.37 (max 1.70) | 12% | 67% | 97% | 100% | 5 mm | PASS |
+| smooth | 0.6 | 2.63 (max 3.13) | 0% | 10% | 35% | 92% | none up to 5 mm | PASS |
+| smooth | 1.0 | 4.29 (max 4.90) | 0% | 3% | 10% | 42% | none up to 5 mm | WARN |
+
+What it says:
+
+- **The claim "1 mm changes are found" holds only for low independent noise.** At 0.3 mm independent noise 97%
+  of 1 mm bumps are found; at 0.6 mm only 55%; at 1.0 mm 20%.
+- **Smooth noise is about three times worse at the same size.** The change measurement averages over 30 points,
+  which removes independent noise (floor about 1.3-1.7 x the noise) but cannot remove noise that is the same
+  for all 30 (floor about 4.5 x the noise). At 0.3 mm of smooth noise the floor is 1.4 mm and only 12% of 1 mm
+  bumps and 67% of 2 mm bumps are found.
+- **The rule-based quality check cannot see smooth noise.** It measures single-point roughness, so it says
+  PASS up to 0.6 mm of smooth noise although the floor is then 2.6 mm. It does warn (and fail) for independent
+  noise. A scan that passes the quality check can still have a noise floor several times larger than reported
+  if its noise is smooth: the measured floor (button "Measure noise floor", `validation_figure`) uses
+  independent noise and says nothing about this.
+- **The floor depends on the head too**: 0.33-0.67 mm on single heads at 0.3 mm independent noise (the
+  maximum over 20 scans is a noisy statistic).
+
+Limits of the sweep: all noise is simulated; "smooth" is one guess (one correlation length, equal to the
+averaging patch, which is the least forgiving choice for the method; noise that varies faster behaves like
+the independent case, and a wave much longer than the patch is absorbed by the alignment or looks like a
+real shape change). Only a measurement on a real scanner (two scans of one person) can say which row applies.
+So read the table as a range: if the scanner is this noisy, changes smaller than the floor are not visible.
+
 ## Desktop UI (Tkinter)
 
 ```
@@ -645,9 +696,12 @@ the scripts now refuse a mesh smaller than 50 mm across with a message ("prepare
 check; a non-mesh file or a bad person name showed a Python traceback; a change was called "within the
 noise" when no noise floor existed; the "Open PDF" button opened the previous run's PDF after a failed
 run; two different heads failed to line up without saying that the faces look like different people.
-Still open: a mesh gets no noise floor until `src.viewer.validation_figure` has been run on it, so every
-new head says "no noise floor to judge it"; the "Open 3D viewer" button says "started" even when the viewer
-exits at once (two different heads), the reason only appears in the console.
+A mesh gets no noise floor until one has been measured, so a new head said "no noise floor to judge it":
+the **Measure noise floor** button now runs `src.viewer.validation_figure` on the first scan (about 20 s,
+simulated scans; the 0.3 mm independent noise of `config.SYNTHETIC`, see the noise sweep for what that
+leaves out) and shows the result; the next comparison uses it.
+Still open: the "Open 3D viewer" button says "started" even when the viewer exits at once (two different
+heads), the reason only appears in the console.
 
 Limits: Windows only for "Open PDF" (`os.startfile`); a comparison takes about a minute and cannot be
 cancelled (it stops after `config.UI["job_timeout_s"]`); the heatmap is shown shrunk by a whole number to

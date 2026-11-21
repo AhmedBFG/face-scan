@@ -428,7 +428,9 @@ def limits(analysis):
                    "measured one.")
     out += [
         f"The noise floor was measured with simulated noise ({config.SYNTHETIC['sensor_noise_mm']:g} mm per point) on "
-        "copies of the same model. Two real scans differ more than that, so a real change should be clearly above it.",
+        "copies of the same model. Two real scans differ more than that, so a real change should be clearly above it. "
+        "If a real scanner's noise is smooth (neighbouring points move together) the floor is about three times "
+        "higher than this, and the quality check does not notice that kind of noise (noise sweep in the README).",
         "Each point is compared with the NEAREST point of the first scan. Movement along the surface (sideways) is "
         "under-stated; only movement in or out is measured well.",
         f"The size of a change is an average over the {config.SYNTHETIC['smoothing_neighbours']} nearest points (a "

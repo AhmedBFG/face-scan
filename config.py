@@ -105,6 +105,11 @@ SYNTHETIC = {
     # Everything below is a modelling assumption of the harness, not a measurement.
     "sensor_noise_mm": 0.3,   # per-vertex Gaussian noise added to each simulated scan; real
                               # scanner accuracy is unknown (hardware undecided). TUNE.
+    # "independent": every vertex gets its own noise (what every result so far used). "smooth": the same
+    # size of noise, but neighbouring vertices move together (a slow wave over ~6 mm, like a real
+    # scanner or a scanner app that smooths its output). The noise sweep (src/viewer/noise_sweep.py)
+    # uses both to show how the detection limit depends on the kind of noise.
+    "noise_kind": "independent",
     "trials_per_cell": 3,     # repeats per (site, height) with different random motion/noise
     "max_rotation_deg": 10.0,  # random rigid motion applied before alignment ...
     "max_shift_mm": 15.0,
@@ -121,6 +126,15 @@ SYNTHETIC = {
     # without the strip the chin would be outside the evaluated area. The shoulders stay out:
     # they carry the lever-arm alignment error and are not part of a face study. TUNE.
     "eval_below_neck_fraction": 0.3,
+}
+
+# Noise sweep (src/viewer/noise_sweep.py): the validation repeated at several noise levels, because the
+# real scanner's noise is unknown. Standard deviation of the noise per point, in mm. Independent noise
+# goes up to 1.5 mm (past the quality check's fail line, roughness 0.75 mm ~ 1 mm of noise); smooth
+# noise stops at 1.0 mm. The first value of each list is the level every earlier result used.
+NOISE_SWEEP = {
+    "independent_mm": (0.3, 0.6, 1.0, 1.5),
+    "smooth_mm": (0.3, 0.6, 1.0),
 }
 
 # --------------------------------------------------------------------------

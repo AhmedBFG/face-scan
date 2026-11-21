@@ -52,6 +52,27 @@ def history_args(subject, demo, use_llm):
     return ["-m", "src.ai.history"] + (["--demo"] if demo else [subject]) + (["--llm"] if use_llm else [])
 
 
+def validation_args(first):
+    """Arguments after `python` for src.viewer.validation_figure: the simulated bumps and no-change scans
+    that measure the noise floor of the first scan's mesh (it fills the 'validation' part of summary.json)."""
+    return ["-m", "src.viewer.validation_figure", first or str(config.DEFAULT_MESH)]
+
+
+def format_floor(validation):
+    """The 'validation' part of summary.json as readable text: the noise floor and what it means."""
+    s = validation["settings"]
+    always = validation["smallest_height_always_found_mm"]
+    lines = [f"Noise floor: {validation['noise_floor_mm']:.2f} mm", "",
+             f"It is the largest false change this method showed in {validation['noise_repeats']} simulated scans "
+             f"where nothing had changed. The noise was SIMULATED ({s['sensor_noise_mm']:g} mm per point, "
+             f"{s.get('noise_kind', 'independent')}): no real scanner was measured, so a real scan's floor is likely higher.",
+             "", "Bumps found among the simulated ones:"]
+    lines += [f"  {h} mm: {v['detected']} of {v['n']}" for h, v in validation["per_height"].items()]
+    lines += ["", "The smallest height always found: " + (f"{always:g} mm" if always is not None else "none of the heights"),
+              "", "Run the comparison again: it will now say whether a change is above this noise floor."]
+    return "\n".join(lines)
+
+
 def summary_file(first):
     """results/<first scan name>/summary.json, where src.ai.report leaves its numbers."""
     return config.RESULTS_DIR / Path(first or config.DEFAULT_MESH).stem / "summary.json"
@@ -67,7 +88,7 @@ def format_report(section):
         lines += ["", "The scans could not be lined up, so no change is shown."]
     else:
         lines += ["", f"Noise floor: {ch['noise_floor_mm']} mm" if ch["noise_floor_mm"] is not None
-                  else "Noise floor: not measured yet (run the validation first)"]
+                  else "Noise floor: not measured yet (press 'Measure noise floor')"]
         for label in ("outward", "inward"):
             c = ch[label]
             if c["above_floor"]:
@@ -162,9 +183,10 @@ class App(tk.Tk):
         self.demo_btn = ttk.Button(row, text="Simulated demo", command=self.run_demo)
         self.pdf_btn = ttk.Button(row, text="Open PDF report", command=self.open_pdf, state="disabled")
         self.viewer_btn = ttk.Button(row, text="Open 3D viewer", command=self.open_viewer)
-        for b in (self.run_btn, self.demo_btn, self.pdf_btn, self.viewer_btn):
+        self.floor_btn = ttk.Button(row, text="Measure noise floor", command=self.run_floor)
+        for b in (self.run_btn, self.demo_btn, self.floor_btn, self.pdf_btn, self.viewer_btn):
             b.pack(side="left", padx=(0, 8))
-        self.busy_buttons += [self.run_btn, self.demo_btn, self.viewer_btn]
+        self.busy_buttons += [self.run_btn, self.demo_btn, self.floor_btn, self.viewer_btn]
         self.compare_text, self.compare_img = self._output(f, 5)
 
     def _build_history(self):
@@ -279,6 +301,23 @@ class App(tk.Tk):
         self._show_text(self.compare_text, format_report(section))
         self._show_image(self.compare_img, (section["change"] or {}).get("heatmap_png"))
         self.status.configure(text=f"Done. PDF: {self.pdf}")
+
+    def run_floor(self):
+        """Measure the noise floor of the first scan's mesh (simulated, about 20 s): without it a comparison
+        cannot say whether a change is above the noise."""
+        first = self.first.get().strip()
+        self._summary = summary_file(first)
+        self._start(validation_args(first), "Measuring the noise floor (simulated scans, about 20 s)...", self._floor_done)
+
+    def _floor_done(self, res):
+        code, out, err = res
+        self._set_busy(False)
+        self._show_image(self.compare_img, None)
+        if code != 0:
+            self._show_text(self.compare_text, "The noise floor could not be measured:\n\n" + tail(err or out))
+            return
+        self._show_text(self.compare_text, format_floor(json.loads(self._summary.read_text())["validation"]))
+        self.status.configure(text="Noise floor measured. Run the comparison again to use it.")
 
     def open_pdf(self):
         if self.pdf and hasattr(os, "startfile"):

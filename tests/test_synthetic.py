@@ -8,6 +8,7 @@ not found, noise floor exploding), not against small statistical wobble.
 import numpy as np
 import open3d as o3d
 import pytest
+from scipy.spatial import cKDTree
 from scipy.spatial.transform import Rotation
 
 import config
@@ -115,6 +116,20 @@ def test_bump_is_found_with_right_size_place_and_sign(harness, sites):
         assert np.sign(t.found_peak_mm) == np.sign(h)
         assert t.location_error_mm < 10.0
         assert t.detected
+
+
+def test_noise_has_the_requested_size_and_smooth_noise_is_shared_by_neighbours(head):
+    rng = lambda: np.random.default_rng(5)
+    independent = Harness(head, dict(config.SYNTHETIC, sensor_noise_mm=0.6, noise_kind="independent"))
+    smooth = Harness(head, dict(config.SYNTHETIC, sensor_noise_mm=0.6, noise_kind="smooth"))
+    a, b = independent.noise(rng()), smooth.noise(rng())
+    assert a.shape == b.shape == independent.v.shape
+    assert np.allclose(a.std(), 0.6, rtol=0.03) and np.allclose(b.std(), 0.6, rtol=0.001)   # same size ...
+    # ... but a point and its nearest neighbour agree only for smooth noise: their difference is much smaller
+    near = cKDTree(independent.v).query(independent.v, k=2)[1][:, 1]
+    assert np.std(a - a[near]) > 0.8 and np.std(b - b[near]) < 0.5 * np.std(a - a[near])
+    # the default must stay what every earlier result used: one Gaussian draw per vertex and axis
+    assert np.array_equal(Harness(head).noise(rng()), rng().normal(0.0, config.SYNTHETIC["sensor_noise_mm"], a.shape))
 
 
 def test_noise_floor_is_small_but_not_zero(harness, sites):
