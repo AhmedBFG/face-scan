@@ -166,7 +166,8 @@ def _landmark_table(ref, aligned, jitter, usable):
 
 
 def compare_scans(ref, later, ref_file="first scan", later_file="second scan", scale=1.0, simulated=False,
-                  heatmap_png=None, noise_floor_mm=None, landmark_jitter=None, landmark_usable=None, session=None):
+                  heatmap_png=None, noise_floor_mm=None, landmark_jitter=None, landmark_usable=None, session=None,
+                  floor_noise=None):
     """Quality-check both scans, align the second onto the first and measure the change.
 
     Returns the `analysis` dict everything else in this module works from:
@@ -177,13 +178,14 @@ def compare_scans(ref, later, ref_file="first scan", later_file="second scan", s
       landmarks           {rows, note} or None
       simulated, notes
       session             the hidden truth of a simulated scan session (src/synthetic/scan_session.py) or None
+      floor_noise         {mm, kind} of the noise the noise floor was MEASURED with (the validation's settings)
     noise_floor_mm / landmark_jitter / landmark_usable come from the validation runs of the FIRST scan
     (results/<mesh>/summary.json); without them the report says that a change cannot be judged.
     A failed alignment is not an error here: it gives a "fail" verdict and a report without a heatmap."""
     checks = check_scan(ref, "first scan") + check_scan(later, "second scan")
     analysis = {"reference": _scan_facts(ref, ref_file, scale), "later": _scan_facts(later, later_file, scale),
-                "simulated": simulated, "session": session, "alignment": None, "change": None, "landmarks": None,
-                "notes": []}
+                "simulated": simulated, "session": session, "floor_noise": floor_noise, "alignment": None,
+                "change": None, "landmarks": None, "notes": []}
     try:
         align = icp_align(later, ref)
     except ValueError as e:                      # icp_align's alarm: the scans do not line up
@@ -436,13 +438,18 @@ def limits(analysis):
     if scale != 1.0:
         out.append(f"All millimetre values rely on an estimated size of this model (scale x{scale:g}), not on a "
                    "measured one.")
-    noise_mm = session["noise_mm"] if session else config.SYNTHETIC["sensor_noise_mm"]
+    # the noise the floor was really measured with (the validation's own settings), not the session's or the default
+    measured = analysis.get("floor_noise") or {}
+    noise_mm = measured.get("mm", config.SYNTHETIC["sensor_noise_mm"])
+    smooth = measured.get("kind", config.SYNTHETIC.get("noise_kind", "independent")) == "smooth"
     out += [
-        f"The noise floor was measured with simulated noise ({noise_mm:g} "
+        f"The noise floor was measured with simulated {'smooth' if smooth else 'independent'} noise ({noise_mm:g} "
         "mm per point) on copies of the same model, with the first scan treated as clean. Two real scans differ more "
         "than that, so a real change should be clearly above it. "
-        "If a real scanner's noise is smooth (neighbouring points move together) the floor is about three times "
-        "higher than this, and the quality check does not notice that kind of noise (noise sweep in the README).",
+        + ("The quality check does not notice smooth noise (neighbouring points move together; noise sweep in the README)."
+           if smooth else
+           "If a real scanner's noise is smooth (neighbouring points move together) the floor is about three times "
+           "higher than this, and the quality check does not notice that kind of noise (noise sweep in the README)."),
         "Each point is compared with the NEAREST point of the first scan. Movement along the surface (sideways) is "
         "under-stated; only movement in or out is measured well.",
         f"The size of a change is an average over the {config.SYNTHETIC['smoothing_neighbours']} nearest points (a "
@@ -564,6 +571,12 @@ def write_pdf(analysis, interp, path):
 # ----------------------------------------------------------------------------
 # Command line
 # ----------------------------------------------------------------------------
+def _floor_noise(saved):
+    """{mm, kind} of the noise the saved noise floor was measured with, or None if no floor is on file."""
+    s = saved.get("validation", {}).get("settings")
+    return None if not s else {"mm": s["sensor_noise_mm"], "kind": s.get("noise_kind", "independent")}
+
+
 def run(ref_arg=None, later_arg=None, use_llm=None, out_pdf=None, subject=None, when=None):
     """Compare (or simulate) and write heatmap, PDF and summary. Returns (analysis, pdf path).
     With `subject` the comparison is also added to that person's history (src/ai/history.py), dated
@@ -588,7 +601,8 @@ def run(ref_arg=None, later_arg=None, use_llm=None, out_pdf=None, subject=None, 
         ref, later, ref_file=ref_path.name, later_file=later_file, scale=scale_of(ref_path),
         simulated=not later_arg or session is not None, heatmap_png=out / "m5_heatmap.png",
         noise_floor_mm=saved.get("validation", {}).get("noise_floor_mm"),
-        landmark_jitter=lm.get("noise_floor_mm"), landmark_usable=lm.get("usable"), session=session)
+        landmark_jitter=lm.get("noise_floor_mm"), landmark_usable=lm.get("usable"), session=session,
+        floor_noise=_floor_noise(saved))
     interp = interpretation(analysis, use_llm)
     pdf = write_pdf(analysis, interp, out_pdf or config.REPORTS_DIR / f"{ref_path.stem}_vs_{later_stem}.pdf")
     update_summary(out, ref_path, ref, "report", {

@@ -34,6 +34,7 @@ import open3d as o3d
 from scipy.spatial import cKDTree
 
 import config
+from src.core.mesh_io import mesh_stats
 from src.synthetic.bumps import apply_changes
 from src.synthetic.harness import random_motion
 from src.synthetic.sites import cheek_points, face_sites_with_notes
@@ -53,10 +54,25 @@ def _noise(points, sigma_mm, kind, rng):
     return wave * (sigma_mm / wave.std())
 
 
+def _keep_share(mesh, rng):
+    """The share of the triangles one scan keeps: random within config.SIM_SESSION['keep_triangles'], but never
+    so little that the points end up farther apart than 95% of the quality check's density warning (3 mm).
+    Without this a head that already has 2.8 mm between points came out at 3.3 mm and a 'good scanner' got a
+    WARN from the sampling alone (found by running 27 sessions). On such a head the share is close to 1."""
+    lo, hi = config.SIM_SESSION["keep_triangles"]
+    spacing = mesh_stats(mesh)["approx_vertex_spacing_mm"]
+    lo = max(lo, min((spacing / (0.95 * config.QUALITY["max_vertex_spacing_mm_warn"])) ** 2, 0.97))
+    return rng.uniform(lo, min(max(hi, lo + 0.02), 0.99))
+
+
 def _scan(mesh, preset, rng, changes, hole_centre):
     """One simulated scan as a mesh: change, own sampling, own noise, optional hole, own pose."""
     scan = apply_changes(mesh, changes) if changes else o3d.geometry.TriangleMesh(mesh)
-    keep = rng.uniform(*config.SIM_SESSION["keep_triangles"])
+    # a tiny random jitter first: decimation is deterministic, so two scans of nearly the same surface would
+    # otherwise keep nearly the same points when little is removed (coarse heads)
+    v0 = np.asarray(scan.vertices)
+    scan.vertices = o3d.utility.Vector3dVector(v0 + rng.normal(0.0, 0.05, v0.shape))
+    keep = _keep_share(mesh, rng)
     scan = scan.simplify_quadric_decimation(target_number_of_triangles=int(len(scan.triangles) * keep))
     v = np.asarray(scan.vertices)
     scan.vertices = o3d.utility.Vector3dVector(v + _noise(v, preset["noise_mm"], preset["noise_kind"], rng))

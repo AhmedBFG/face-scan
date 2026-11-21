@@ -30,6 +30,21 @@ def test_noise_has_the_requested_size_and_smooth_noise_is_shared_by_neighbours()
     assert gap(smooth) < 0.6 * gap(independent)                       # neighbours move together only for smooth noise
 
 
+def test_a_coarse_head_is_thinned_less_so_a_good_scanner_does_not_warn_about_point_density():
+    """Found by running sessions on female_head (2.8 mm between points): thinning to 55-80% made 3.3 mm and
+    a 'good scanner' got a density WARN from the sampling alone."""
+    from src.ai.quality import check_scan
+    coarse = o3d.geometry.TriangleMesh.create_sphere(radius=80.0, resolution=75)         # about 2.7 mm between points
+    coarse.compute_vertex_normals()
+    rng = np.random.default_rng(1)
+    shares = [scan_session._keep_share(coarse, rng) for _ in range(20)]
+    assert min(shares) > 0.85 and max(shares) < 1.0                                      # barely thinned
+    fine = o3d.geometry.TriangleMesh.create_sphere(radius=80.0, resolution=120)          # about 1.7 mm
+    assert max(scan_session._keep_share(fine, rng) for _ in range(20)) <= config.SIM_SESSION["keep_triangles"][1]
+    scan = scan_session._scan(coarse, config.SIM_SESSION["presets"]["good scanner"], rng, [], np.zeros(3))
+    assert next(c for c in check_scan(scan) if c["name"] == "point density")["verdict"] == "pass"
+
+
 def test_a_session_writes_two_different_scan_files_with_the_truth_beside_them(head, tmp_path):
     t = scan_session.make_session(head, "poor scanner", "head", seed=3, out_dir=tmp_path)
     a, b = (o3d.io.read_triangle_mesh(t[k]) for k in ("first", "second"))

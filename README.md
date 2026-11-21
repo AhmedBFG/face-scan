@@ -719,7 +719,7 @@ leaves out) and shows the result; the next comparison uses it.
 from start to report. Three jobs in a row, with a running log and a seconds counter (about 15 s in all):
 (1) `src/synthetic/scan_session.py` writes two scan FILES from the head in the first box (blank: the default
 head) into `data/sim_scans/` (git-ignored, a new name every time, nothing overwritten): each has its own
-points (a random 55-80% of the triangles, so no vertex is shared), its own random head pose and noise of the
+points (a random share of the triangles, 55-80%, less on a head that is already coarse; the points are jittered by 0.05 mm first so the two scans pick different ones), its own random head pose and noise of the
 scanner's kind, and the second carries a hidden change (+3 mm right cheek, -2 mm left cheek); (2) the noise
 floor of scan A is measured with the same noise; (3) the two files go through the normal comparison and PDF,
 exactly as two real files would, and the result shows the **hidden truth next to what the tool found**, which
@@ -727,17 +727,32 @@ only a simulation can do. The PDF says that both scans are simulated and names t
 scanners are not devices but rows of the noise sweep: *good* = 0.3 mm independent noise, *typical* = 0.3 mm
 smooth noise, *poor* = 0.6 mm smooth noise and a 20 mm-radius hole at the chin (`SIM_SESSION` in `config.py`).
 
-Example runs through the real window (one run each; the scans differ on every press):
+Batch check of the whole chain (27 sessions: 3 heads, `head_mm`, `female_head`, `hutubs_pp10`, times 3 sessions
+per scanner, floor measured per session; no alignment failed). "At the right place" = the finding names the
+cheek that really carries the change:
 
-| scanner | noise floor | outward (truth +3 mm) | inward (truth -2 mm) | what to see |
-|---|---|---|---|---|
-| good | 0.63 mm | 2.3 mm near the right cheek, above the floor | 1.5 mm near the left cheek, above | both found, read about 75% (the known smoothing effect) |
-| typical | 1.61 mm | 2.5 mm near the right cheek, above | 1.5 mm near the left cheek, **within the noise** | smooth noise hides the smaller change |
-| poor | 2.05 mm | 2.0 mm, within, 140 mm from the nearest named site (**wrong place**) | 2.0 mm, within | nothing is credited; the quality verdict is WARN (hole 0.5% of the surface) |
-| poor (second run) | 2.10 mm | 2.1 mm, within, wrong place | 2.2 mm, **above**, 62 mm from the right cheek (**wrong place and wrong side**) | a false finding: only the revealed truth shows it |
+| scanner | quality verdicts | noise floor (mean) | outward, truth +3 mm: reading, above the floor, at the right place | inward, truth -2 mm: reading, above, at the right place | above the floor but at the WRONG place |
+|---|---|---|---|---|---|
+| good | 9 pass | 0.66 mm | 2.4 mm, 9 of 9, 9 of 9 | 1.4 mm, 9 of 9, 9 of 9 | 0 |
+| typical | 9 pass | 1.34 mm | 2.5 mm, 9 of 9, 9 of 9 | 1.6 mm, 6 of 9, 7 of 9 | 1 |
+| poor | 9 warn (the hole) | 2.38 mm | 2.7 mm, 7 of 9, 7 of 9 | 2.4 mm, 3 of 9, 4 of 9 | 5 (2 outward, 3 inward) |
 
-The last two rows are the reason for the feature: with a noisy scanner the tool can report a change above its
-own noise floor that is not the real one. Limits of the session: everything comes from ONE head, both scans are
+What it says: with the good scanner both changes are found where they are, reading about 80% (3 mm) and 70%
+(2 mm) of their true size, the known smoothing effect. With smooth noise (typical) the smaller change is missed
+or misplaced in about a third of the sessions. With the poor scanner the quality check rightly warns, the floor
+is above both changes' readings in most sessions, and **5 of the 10 findings that stood above the floor were at
+the wrong place**: with a noisy scanner the tool can report a change above its own noise floor that is not the
+real one, and only the revealed truth shows it. That is the reason for the feature. Three sessions per cell is a
+small sample; read the counts as an indication.
+
+A bug found by this batch and fixed: thinning each scan to 55-80% of the triangles gave a "good scanner" a
+point-density WARN on `female_head` (already 2.8 mm between points, 3.3 mm after thinning); the share is now
+limited so that the spacing stays under the warning line, and the points are jittered by 0.05 mm before the
+thinning so that the two scans still pick different points on a coarse head. Another: the PDF said the noise
+floor was measured with the session's noise even when the floor on file came from the "Measure noise floor"
+button (default noise); it now reports the noise the floor was really measured with.
+
+Limits of the session: everything comes from ONE head, both scans are
 of the same surface (no expression, hair or lighting), the noise models are assumptions, and the floor
 measurement treats scan A as clean, so it under-states the difference of two noisy scans by up to about 1.4 times
 (see the docstring of `scan_session.py`). It shows how the method behaves, never how a real scanner does.

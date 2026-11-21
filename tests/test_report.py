@@ -135,9 +135,15 @@ def test_a_report_of_a_simulated_session_says_both_scans_are_simulated_and_names
     a = analysis()
     a["session"] = {"preset": "poor scanner", "noise_mm": 0.6, "noise_kind": "smooth", "hole_radius_mm": 20.0,
                     "bump_mm": 3.0, "dent_mm": -2.0}
+    a["floor_noise"] = {"mm": 0.6, "kind": "smooth"}                                       # the floor was measured with it
     text = " ".join(limits(a))
     assert "BOTH scans are SIMULATED" in text and "'poor scanner'" in text and "+3 mm on the subject's right cheek" in text
-    assert "hole of 20 mm radius at the chin" in text and "0.6 mm per point" in text      # the floor's noise is the session's
+    assert "hole of 20 mm radius at the chin" in text and "smooth noise (0.6 mm per point)" in text
+    # found by the UI test: if the floor on file was measured with the DEFAULT noise (the "Measure noise floor"
+    # button on scan A), the report must say that, not claim the session's noise
+    a["floor_noise"] = {"mm": 0.3, "kind": "independent"}
+    text = " ".join(limits(a))
+    assert "independent noise (0.3 mm per point)" in text and "0.6 mm per point" not in text
     assert "BOTH" not in " ".join(limits(analysis()))                                      # the one-mesh demo is unchanged
 
 
