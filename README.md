@@ -757,6 +757,23 @@ of the same surface (no expression, hair or lighting), the noise models are assu
 measurement treats scan A as clean, so it under-states the difference of two noisy scans by up to about 1.4 times
 (see the docstring of `scan_session.py`). It shows how the method behaves, never how a real scanner does.
 
+Checked by hand with real runs (not automated tests, so they are described here):
+
+- **The language-model chain with a session** (window default: checkbox on): Gemini (`gemini-3.5-flash-lite`,
+  numbers only) wrote an accepted paragraph for one session; for another its text was discarded by the claim
+  check. With the key removed, Ollama (`qwen2.5:3b`) answered and was also discarded once (it called 2.53 mm
+  "within" a 2.51 mm floor); with Ollama unreachable too, the template was used. Each fall-back says why in the
+  report note. The small model is not good at judging two close numbers, which is exactly what the claim check
+  is for. Found and fixed: a change of 2.54 mm and a floor of 2.47 mm both printed as "2.5 mm", so the fallback
+  sentence read "2.5 mm, above the noise floor of 2.5 mm"; `src/ai/numbers.py` now prints two decimals
+  whenever a change and the floor would otherwise look equal (report, PDF, facts for the model, window).
+- **The viewer keys 1/2/3**, with real key presses sent to the Open3D window and its screenshots measured: key 2
+  and 3 switch to the plain scans (coloured share 0.217 -> 0.001), key 1 returns to a picture with the same pixel
+  count as at the start (so the camera does not move), and the yellow and green markers stay on.
+- **Launching** `launch_ui.bat` from another folder with no Python on the PATH and no `PYTHONPATH`: the window
+  opens and the log is empty; from a folder without `face3d` it writes its message to `logs\ui.log` and opens it.
+  A real reboot was not tested.
+
 The "Open 3D viewer" button used to say "started" even when the viewer exited at once (two different heads);
 it now reports the reason.
 

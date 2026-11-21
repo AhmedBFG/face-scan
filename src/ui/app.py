@@ -29,6 +29,7 @@ from pathlib import Path
 from tkinter import filedialog, ttk
 
 import config
+from src.ai.numbers import change_decimals
 from src.ui import widgets
 from src.ui.widgets import C, Dashboard, ImageView
 
@@ -163,11 +164,12 @@ def format_report(section):
     else:
         lines += ["", f"Noise floor: {ch['noise_floor_mm']} mm" if ch["noise_floor_mm"] is not None
                   else "Noise floor: not measured yet (press 'Measure noise floor')"]
+        d = change_decimals(ch)
         for label in ("outward", "inward"):
             c = ch[label]
             kind, _ = judged(ch, label)
             note = {"above": "", "unknown": "  (no noise floor to judge it)", "within": "  (within the noise)"}[kind]
-            lines.append(f"Largest {label} change: {c['mm']:.1f} mm {c['where']}{note}")
+            lines.append(f"Largest {label} change: {c['mm']:.{d}f} mm {c['where']}{note}")
     lines += ["", section["interpretation"], f"(source: {section['interpretation_source']})"]
     if section.get("interpretation_note"):
         lines.append(section["interpretation_note"])
@@ -189,8 +191,9 @@ def truth_line(section):
             f"{s['bump_mm']:+g} mm at the right cheek and {s['dent_mm']:+g} mm at the left cheek.")
     if ch is None:
         return text + " The scans could not be lined up, so nothing was found."
-    return text + (f" The tool found {ch['outward']['mm']:.1f} mm outward ({ch['outward']['where']}) and "
-                   f"{ch['inward']['mm']:.1f} mm inward ({ch['inward']['where']}).")
+    d = change_decimals(ch)
+    return text + (f" The tool found {ch['outward']['mm']:.{d}f} mm outward ({ch['outward']['where']}) and "
+                   f"{ch['inward']['mm']:.{d}f} mm inward ({ch['inward']['where']}).")
 
 
 def dashboard(section):
@@ -211,7 +214,7 @@ def dashboard(section):
         for label in ("outward", "inward"):
             kind, badge = judged(ch, label)
             where = ch[label]["where"]
-            cards.append({"title": f"Largest {label} change", "value": f"{ch[label]['mm']:.1f} mm",
+            cards.append({"title": f"Largest {label} change", "value": f"{ch[label]['mm']:.{change_decimals(ch)}f} mm",
                           "note": where[:1].upper() + where[1:], "badge": badge, "kind": kind})
     source = f"Source: {section['interpretation_source']}" + (f". {section['interpretation_note']}"
                                                               if section.get("interpretation_note") else "")

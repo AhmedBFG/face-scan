@@ -117,6 +117,25 @@ def test_note_lists_every_model_that_failed():
     assert note.count("not available") >= 2 and "template sentence was used" in note
 
 
+def test_a_change_and_a_noise_floor_that_would_print_alike_get_a_second_decimal():
+    """Found with the language model on: 2.54 mm 'above the noise floor of 2.5 mm' looked like a contradiction
+    (floor 2.47 mm), and the model called the 2.5 mm change 'within the noise floor'."""
+    from src.ai.numbers import change_decimals
+    a = analysis(floor=2.47)
+    a["change"]["outward"].update(mm=2.54, above_floor=True)
+    a["change"]["inward"].update(mm=2.4, above_floor=False)
+    assert change_decimals(a["change"]) == 2
+    t = interpretation(a, use_llm=False)["text"]
+    assert "2.54 mm near the right cheek, above the noise floor of 2.47 mm" in t and "2.40 mm near the chin" in t
+    assert "largest outward change: 2.54 mm" in " ".join(facts(a)) and "noise floor: 2.47 mm" in " ".join(facts(a))
+    # the claim check follows the printed values: 2.54 is above, 2.40 within, and a text that swaps them is refused
+    good = "The 2.54 mm change is above the noise floor of 2.47 mm."
+    assert "numbers checked" in interpretation(a, use_llm=True, generate=lambda m, p: good)["source"]
+    bad = "The 2.54 mm change is within the noise floor of 2.47 mm."
+    assert "discarded" in interpretation(a, use_llm=True, generate=lambda m, p: bad)["note"]
+    assert change_decimals(analysis()["change"]) == 1 and change_decimals(None) == 1          # normal reports: as before
+
+
 def test_llm_text_with_right_numbers_but_a_wrong_noise_floor_claim_is_discarded():
     lie = "The inward change of 0.4 mm near the chin is above the noise floor."        # 0.4 is within 0.6
     r = interpretation(analysis(), use_llm=True, generate=lambda model, prompt: lie)

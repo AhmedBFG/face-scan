@@ -46,6 +46,7 @@ from reportlab.platypus import Image, Paragraph, SimpleDocTemplate, Spacer, Tabl
 
 import config
 from src.ai import history, identity
+from src.ai.numbers import change_decimals
 from src.ai.quality import check_alignment, check_identity, check_scan, overall_verdict
 from src.core.alignment import icp_align
 from src.core.distance import distance_colors, signed_distance
@@ -241,13 +242,13 @@ def save_heatmap(aligned, signed_mm, change, png):
 TEMPLATE = jinja2.Template("""
 {% if change %}
   {% for label, c in [("outward", change.outward), ("inward", change.inward)] %}
-    The largest {{ label }} change is {{ "%.1f"|format(c.mm) }} mm {{ c.where }}
+    The largest {{ label }} change is {{ fmt|format(c.mm) }} mm {{ c.where }}
     {%- if change.noise_floor_mm is none -%}
       ; no noise floor was measured for this mesh, so it cannot be said whether this is a real change.
     {%- elif c.above_floor -%}
-      , above the noise floor of {{ "%.1f"|format(change.noise_floor_mm) }} mm.
+      , above the noise floor of {{ fmt|format(change.noise_floor_mm) }} mm.
     {%- else -%}
-      , within the noise floor of {{ "%.1f"|format(change.noise_floor_mm) }} mm, so it cannot be told from measurement noise.
+      , within the noise floor of {{ fmt|format(change.noise_floor_mm) }} mm, so it cannot be told from measurement noise.
     {%- endif %}
   {% endfor %}
 {% else %}
@@ -263,12 +264,12 @@ def facts(analysis):
     change = analysis["change"]
     if change is None:
         return lines + ["the two scans could not be lined up, so no change was measured"]
-    floor = change["noise_floor_mm"]
+    floor, d = change["noise_floor_mm"], change_decimals(change)
     for label in ("outward", "inward"):
         c = change[label]
         judged = "noise floor unknown" if floor is None else ("above" if c["above_floor"] else "within") + " the noise floor"
-        lines.append(f"largest {label} change: {c['mm']:.1f} mm, {c['where']} ({judged})")
-    lines.append("noise floor: not measured" if floor is None else f"noise floor: {floor:.1f} mm")
+        lines.append(f"largest {label} change: {c['mm']:.{d}f} mm, {c['where']} ({judged})")
+    lines.append("noise floor: not measured" if floor is None else f"noise floor: {floor:.{d}f} mm")
     return lines
 
 
@@ -281,15 +282,15 @@ def numbers_in(text):
 ABOVE_WORDS, WITHIN_WORDS = ("above", "exceed"), ("within", "below", "inside", "under")
 
 
-def verdicts_of(pairs):
-    """{value in mm: "above" | "within"} from (mm, above_floor) pairs, for false_claim. above_floor None
-    (no noise floor) is skipped, and so is a value that occurs with both verdicts: in a text it could
-    not be told which one is meant."""
+def verdicts_of(pairs, decimals=1):
+    """{value in mm: "above" | "within"} from (mm, above_floor) pairs, for false_claim; values are keyed as
+    printed (`decimals`). above_floor None (no noise floor) is skipped, and so is a value that occurs with
+    both verdicts: in a text it could not be told which one is meant."""
     out, clash = {}, set()
     for mm, above in pairs:
         if above is None:
             continue
-        key, verdict = float(f"{mm:.1f}"), "above" if above else "within"
+        key, verdict = float(f"{mm:.{decimals}f}"), "above" if above else "within"
         if out.setdefault(key, verdict) != verdict:
             clash.add(key)
     return {k: v for k, v in out.items() if k not in clash}
@@ -375,10 +376,11 @@ def _generate(model, prompt):
 def interpretation(analysis, use_llm=None, generate=None):
     """{text, source, note}: the interpretation paragraph, where it came from, and (if the language
     model was not used) why. `generate(model, prompt) -> text` can be replaced in tests."""
-    template = " ".join(TEMPLATE.render(**analysis).split())
+    template = " ".join(TEMPLATE.render(**analysis, fmt=f"%.{change_decimals(analysis['change'])}f").split())
     change = analysis["change"]
     known = change is not None and change["noise_floor_mm"] is not None
-    verdicts = verdicts_of((change[k]["mm"], change[k]["above_floor"]) for k in ("outward", "inward")) if known else {}
+    verdicts = (verdicts_of(((change[k]["mm"], change[k]["above_floor"]) for k in ("outward", "inward")),
+                            change_decimals(change)) if known else {})
     return llm_paragraph(template, facts(analysis), "compares two 3D face scans", use_llm, generate, verdicts)
 
 
@@ -521,15 +523,15 @@ def write_pdf(analysis, interp, path):
         if change["heatmap_png"]:
             w, h = ImageReader(change["heatmap_png"]).getSize()
             story.append(Image(change["heatmap_png"], width=170 * mm, height=170 * mm * h / w))
-        floor, st = change["noise_floor_mm"], change["stats"]
+        floor, st, d = change["noise_floor_mm"], change["stats"], change_decimals(change)
         rows = [["Measurement", "Value", "Meaning"]]
         for label in ("outward", "inward"):
             c = change[label]
             judged = ("no noise floor on file" if floor is None else
                       "above the noise floor" if c["above_floor"] else "within the noise floor: not a reliable change")
-            rows.append([f"Largest {label} change", f"{c['mm']:.1f} mm", p(f"{c['where']}; {judged}", cell)])
+            rows.append([f"Largest {label} change", f"{c['mm']:.{d}f} mm", p(f"{c['where']}; {judged}", cell)])
         rows += [
-            ["Noise floor", "not measured" if floor is None else f"{floor:.1f} mm",
+            ["Noise floor", "not measured" if floor is None else f"{floor:.{d}f} mm",
              p("the largest false change the method showed when nothing had changed (simulated)"
                + ("; run src.viewer.validation_figure on the first scan to measure it" if floor is None else ""), cell)],
             ["Typical difference", f"{st['mean_abs_mm']:.2f} mm", p("average distance between the two surfaces", cell)],
