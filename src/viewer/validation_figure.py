@@ -38,13 +38,20 @@ def _rate_color(rate):
     return "#2e9e5b" if rate >= 0.999 else ("#e0a030" if rate > 0 else "#c0392b")
 
 
-def run(mesh_arg=None, out_dir=None, quick=False, progress=None):
-    """Run the harness on a mesh, save figure + csv + summary. Returns the summary dict."""
+def run(mesh_arg=None, out_dir=None, quick=False, progress=None, noise_mm=None, noise_kind=None):
+    """Run the harness on a mesh, save figure + csv + summary. Returns the summary dict.
+    noise_mm / noise_kind replace config.SYNTHETIC's sensor noise (size, and 'independent' or 'smooth'); the
+    simulated scan session uses them so that the floor is measured with the noise its scans were made with."""
     mesh, path = load_target(mesh_arg)
     out = out_dir_for(path, out_dir)
     v = np.asarray(mesh.vertices)
     sites, in_stable, notes = face_sites_with_notes(v, config.UP_AXIS)
-    harness = Harness(mesh)
+    cfg = dict(config.SYNTHETIC)
+    if noise_mm is not None:
+        cfg["sensor_noise_mm"] = noise_mm
+    if noise_kind is not None:
+        cfg["noise_kind"] = noise_kind
+    harness = Harness(mesh, cfg)
     if quick:
         result = harness.run(sites, in_stable, trials=1, noise_repeats=2, progress=progress)
     else:
@@ -231,6 +238,8 @@ def main():
     ap.add_argument("mesh", nargs="?", help="prepared mesh (default: config.DEFAULT_MESH)")
     ap.add_argument("--out-dir", help="output folder (default: results/<mesh name>/)")
     ap.add_argument("--quick", action="store_true", help="1 trial per cell, 2 no-change repeats")
+    ap.add_argument("--noise-mm", type=float, help="simulated noise per point (default: config.SYNTHETIC)")
+    ap.add_argument("--noise-kind", choices=["independent", "smooth"], help="kind of noise (default: config.SYNTHETIC)")
     args = ap.parse_args()
     t0 = time.time()
     last = [0.0]
@@ -240,7 +249,8 @@ def main():
             last[0] = time.time()
             print(f"  {done}/{total}  ({label})", flush=True)
 
-    s = run(args.mesh, args.out_dir, quick=args.quick, progress=progress)
+    s = run(args.mesh, args.out_dir, quick=args.quick, progress=progress, noise_mm=args.noise_mm,
+            noise_kind=args.noise_kind)
     print(f"done in {time.time() - t0:.0f} s; saved {s['figure']}")
     print(f"noise floor {s['noise_floor_mm']:.2f} mm (mean {s['noise_floor_mean_mm']:.2f}); "
           f"smallest height always found: {s['smallest_height_always_found_mm']} mm")

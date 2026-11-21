@@ -160,7 +160,7 @@ class Dashboard(ttk.Frame):
         self.cards_frame.grid(row=1, column=0, sticky="ew", pady=(10, 0))
         self.no_change = ttk.Label(self, text="No change was measured: the scans could not be lined up.",
                                    style="Warn.TLabel")
-        self.simulated = ttk.Label(self, style="Warn.TLabel")
+        self.simulated = ttk.Label(self, style="Warn.TLabel", justify="left", width=1)
 
         self.says = ttk.LabelFrame(says_parent, text="What this says")
         self.says_text = ttk.Label(self.says, justify="left", width=1)
@@ -173,7 +173,7 @@ class Dashboard(ttk.Frame):
         box = ttk.Frame(self)
         box.grid(row=3, column=0, sticky="nsew", pady=(10, 0))
         self.rowconfigure(3, weight=1)
-        self.table = ttk.Treeview(box, columns=("scan", "check", "verdict"), show="headings", height=8,
+        self.table = ttk.Treeview(box, columns=("scan", "check", "verdict"), show="headings", height=6,
                                   selectmode="browse")
         scroll = ttk.Scrollbar(box, orient="vertical", command=self.table.yview)
         def scrolled(lo, hi):                    # show the scrollbar only when some rows are out of sight
@@ -193,7 +193,7 @@ class Dashboard(ttk.Frame):
         self.table.bind("<<TreeviewSelect>>", self._select)
         self.why = ttk.Label(self, style="Muted.TLabel", justify="left", text="Select a check to read why.", width=1)
         self.why.grid(row=4, column=0, sticky="ew", pady=(4, 0))
-        self.bind("<Configure>", lambda e: self.why.configure(wraplength=max(e.width - 8, 40)))
+        self.bind("<Configure>", lambda e: [w.configure(wraplength=max(e.width - 8, 40)) for w in (self.why, self.simulated)])
         self._reasons = {}
 
     def show(self, data):
@@ -209,9 +209,11 @@ class Dashboard(ttk.Frame):
         else:
             self.cards_frame.grid_remove()
             self.no_change.grid(row=1, column=0, sticky="w", pady=(10, 0))
-        if data["simulated"]:
-            self.simulated.configure(text="The second scan is SIMULATED: a known bump and dent were added on purpose.")
-            self.simulated.grid(row=2, column=0, sticky="w", pady=(8, 0))
+        text = data["truth"] or ("The second scan is SIMULATED: a known bump and dent were added on purpose."
+                                 if data["simulated"] else None)
+        if text:
+            self.simulated.configure(text=text)
+            self.simulated.grid(row=2, column=0, sticky="ew", pady=(8, 0))
         else:
             self.simulated.grid_remove()
         self.says_text.configure(text=data["says"])

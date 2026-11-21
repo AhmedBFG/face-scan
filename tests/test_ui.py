@@ -4,12 +4,14 @@ import tkinter
 import pytest
 
 import config
+import json
 from pathlib import Path
 
 from PIL import Image
 
 from src.ui.app import (App, compare_args, dashboard, format_floor, format_report, history_args, mesh_choices,
-                        summary_file, tail, validation_args)
+                        parse_session, project_path, session_args, session_scans_text, summary_file, tail,
+                        truth_line, validation_args)
 
 SECTION = {
     "simulated": True, "interpretation": "The largest outward change is 2.4 mm.", "interpretation_source": "template",
@@ -90,6 +92,38 @@ def test_dashboard_without_a_noise_floor_or_without_alignment():
     assert dashboard({**SECTION, "quality": {"verdict": "pass", "checks": []}})["reason"] == "All quality checks passed."
 
 
+SESSION = {"preset": "poor scanner", "noise_mm": 0.6, "noise_kind": "smooth", "hole_radius_mm": 20.0, "bump_mm": 3.0,
+           "dent_mm": -2.0, "first": "data/sim_scans/a.ply", "second": "data/sim_scans/b.ply", "points": [28315, 30000],
+           "triangles": [56560, 60000]}
+
+
+def test_session_helpers_build_the_commands_and_read_the_scan_summary():
+    assert session_args("", "typical scanner") == ["-m", "src.synthetic.scan_session", "--preset", "typical scanner"]
+    assert session_args("data/x_mm.ply", "poor scanner")[2:] == ["data/x_mm.ply", "--preset", "poor scanner"]
+    assert validation_args("a.ply", 0.6, "smooth")[-4:] == ["--noise-mm", "0.6", "--noise-kind", "smooth"]
+    assert validation_args("a.ply") == ["-m", "src.viewer.validation_figure", "a.ply"]            # no noise: as before
+    assert parse_session("[Open3D WARNING] x\nSESSION " + json.dumps(SESSION) + "\n") == SESSION
+    assert parse_session("nothing here") is None
+    assert project_path(config.ROOT / "data" / "a.ply") == str(Path("data") / "a.ply")
+    assert project_path("C:/elsewhere/a.ply") == "C:/elsewhere/a.ply"
+
+
+def test_the_first_step_reports_the_scans_but_does_not_give_away_the_hidden_change():
+    t = session_scans_text(SESSION)
+    assert "28,315 points" in t and "30,000 points" in t and "0.6 mm of smooth noise" in t and "hole of 20 mm" in t
+    assert "+3" not in t and "-2" not in t and "right cheek" not in t and "left cheek" not in t
+
+
+def test_the_truth_line_names_the_scanner_the_hidden_change_and_what_was_found():
+    section = {**SECTION, "session": SESSION}
+    line = truth_line(section)
+    assert line.startswith("SIMULATED SESSION (poor scanner: 0.6 mm smooth noise, hole of 20 mm radius at the chin)")
+    assert "+3 mm at the right cheek and -2 mm at the left cheek" in line
+    assert "found 2.4 mm outward (near the right cheek) and 0.4 mm inward (near the chin)" in line
+    assert truth_line(SECTION) is None and "could not be lined up" in truth_line({**section, "change": None})
+    assert dashboard(section)["truth"] == line and "SIMULATED SESSION" in format_report(section)
+
+
 def test_mesh_choices_lists_the_ply_files_of_the_folders(tmp_path):
     (tmp_path / "a").mkdir()
     for name in ("a/x_mm.ply", "b_mm.ply", "a/notes.txt"):
@@ -110,6 +144,8 @@ def test_window_builds_and_runs_its_buttons_without_crashing(tmp_path):
     try:
         app.update()
         assert "Run comparison" in app.compare_text.get("1.0", "end")           # the empty-state hint
+        assert str(app.session_btn["text"]) == "Simulated scan session" and app.preset.get() == "typical scanner"
+        assert set(app.preset_box["values"]) == {"good scanner", "typical scanner", "poor scanner"}
         app._show_dashboard(SECTION)                                            # the dashboard fills its table
         app.update()
         assert len(app.dashboard.table.get_children()) == 1 and app.dashboard.headline.cget("text") == "Compare with care"

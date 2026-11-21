@@ -64,10 +64,53 @@ def history_args(subject, demo, use_llm):
     return ["-m", "src.ai.history"] + (["--demo"] if demo else [subject]) + (["--llm"] if use_llm else [])
 
 
-def validation_args(first):
+def validation_args(first, noise_mm=None, noise_kind=None):
     """Arguments after `python` for src.viewer.validation_figure: the simulated bumps and no-change scans
-    that measure the noise floor of the first scan's mesh (it fills the 'validation' part of summary.json)."""
-    return ["-m", "src.viewer.validation_figure", first or str(config.DEFAULT_MESH)]
+    that measure the noise floor of the first scan's mesh (it fills the 'validation' part of summary.json).
+    A scan session passes the noise its scans were made with, so the floor matches them."""
+    args = ["-m", "src.viewer.validation_figure", first or str(config.DEFAULT_MESH)]
+    if noise_mm is not None:
+        args += ["--noise-mm", str(noise_mm)]
+    if noise_kind:
+        args += ["--noise-kind", noise_kind]
+    return args
+
+
+def session_args(source, preset):
+    """Arguments after `python` for src.synthetic.scan_session: two simulated scan files from `source`
+    (blank = the default head) as the chosen scanner."""
+    return ["-m", "src.synthetic.scan_session"] + ([source] if source else []) + ["--preset", preset]
+
+
+def parse_session(stdout):
+    """The session dict that scan_session printed on its 'SESSION {...}' line, or None if there is none."""
+    for line in reversed(stdout.splitlines()):
+        if line.startswith("SESSION "):
+            return json.loads(line[len("SESSION "):])
+    return None
+
+
+def project_path(path):
+    """`path` relative to the project when it is inside it (what the lists show), else unchanged."""
+    try:
+        return str(Path(path).relative_to(config.ROOT))
+    except ValueError:
+        return str(path)
+
+
+def session_scans_text(truth):
+    """What the first step of a session reports, like a scanner's end-of-scan summary. The hidden change
+    is NOT named here: it is revealed together with the result."""
+    p = truth["points"]
+    lines = ["Step 1 of 3 done: two scans were captured by a simulated " + truth["preset"] + ".", "",
+             f"  Scan A (first visit):  {p[0]:,} points, {truth['triangles'][0]:,} triangles",
+             f"  Scan B (follow-up):    {p[1]:,} points, {truth['triangles'][1]:,} triangles",
+             f"  Each scan has its own points, its own random head pose and {truth['noise_mm']:g} mm of "
+             f"{truth['noise_kind']} noise."]
+    if truth["hole_radius_mm"]:
+        lines.append(f"  Each scan has a hole of {truth['hole_radius_mm']:g} mm radius at the chin.")
+    lines += ["  A change was hidden in scan B; the result shows it next to what the tool found.", ""]
+    return "\n".join(lines)
 
 
 def mesh_choices(dirs=None):
@@ -76,10 +119,7 @@ def mesh_choices(dirs=None):
     out = []
     for d in dirs or (config.DATA_DIR, config.HUTUBS_DIR):
         for p in sorted(Path(d).glob("*.ply")) if Path(d).exists() else []:
-            try:
-                out.append(str(p.relative_to(config.ROOT)))
-            except ValueError:
-                out.append(str(p))
+            out.append(project_path(p))
     return out
 
 
@@ -131,9 +171,26 @@ def format_report(section):
     lines += ["", section["interpretation"], f"(source: {section['interpretation_source']})"]
     if section.get("interpretation_note"):
         lines.append(section["interpretation_note"])
-    if section["simulated"]:
+    if truth_line(section):
+        lines += ["", truth_line(section)]
+    elif section["simulated"]:
         lines += ["", "The second scan is SIMULATED (a known bump and dent were added on purpose)."]
     return "\n".join(lines)
+
+
+def truth_line(section):
+    """For a simulated scan session: the scanner, the hidden change and what the tool found, in one
+    paragraph (None for every other report). Only a simulation can say this: a real scan has no known truth."""
+    s, ch = section.get("session"), section["change"]
+    if not s:
+        return None
+    hole = f", hole of {s['hole_radius_mm']:g} mm radius at the chin" if s["hole_radius_mm"] else ""
+    text = (f"SIMULATED SESSION ({s['preset']}: {s['noise_mm']:g} mm {s['noise_kind']} noise{hole}). Hidden truth: "
+            f"{s['bump_mm']:+g} mm at the right cheek and {s['dent_mm']:+g} mm at the left cheek.")
+    if ch is None:
+        return text + " The scans could not be lined up, so nothing was found."
+    return text + (f" The tool found {ch['outward']['mm']:.1f} mm outward ({ch['outward']['where']}) and "
+                   f"{ch['inward']['mm']:.1f} mm inward ({ch['inward']['where']}).")
 
 
 def dashboard(section):
@@ -160,7 +217,8 @@ def dashboard(section):
                                                               if section.get("interpretation_note") else "")
     return {"verdict": verdict, "headline": HEADLINE[verdict], "reason": reason, "cards": cards,
             "checks": [(c["scan"], c["name"], c["verdict"], c["reason"]) for c in q["checks"]],
-            "says": section["interpretation"], "source": source, "simulated": bool(section["simulated"])}
+            "says": section["interpretation"], "source": source, "simulated": bool(section["simulated"]),
+            "truth": truth_line(section)}
 
 
 def tail(text, n=12):
@@ -192,31 +250,34 @@ class App(tk.Tk):
         self.busy_buttons = []              # disabled while a job runs
         self.pdf = None
         self._section = None                # the last successful report, for the "Full text" switch
-        self._busy_since = None
+        self._busy_since, self._tick_id = None, None
         self.first, self.second = tk.StringVar(), tk.StringVar()
         self.subject, self.date = tk.StringVar(), tk.StringVar()
         self.use_llm = tk.BooleanVar(value=config.REPORT["use_local_llm"])
         self.full_text = tk.BooleanVar(value=False)
+        self.preset = tk.StringVar(value=config.SIM_SESSION["default"])
         self.hist_subject = tk.StringVar()
         self.hist_llm = tk.BooleanVar(value=config.UI["history_llm_default"])
 
         tabs = ttk.Notebook(self)
-        tabs.pack(fill="both", expand=True, padx=px(10), pady=(px(10), 0))
         self.compare_tab, self.history_tab = ttk.Frame(tabs), ttk.Frame(tabs)
         tabs.add(self.compare_tab, text="Compare two scans")
         tabs.add(self.history_tab, text="History of a person")
         self._build_compare(px)
         self._build_history(px)
 
+        # The notice and the status line are packed FIRST, at the bottom: when the result is taller than the
+        # window it is the tabs that get squeezed, never the "not a medical device" line.
+        limits = ttk.Label(self, text=LIMITS, style="Muted.TLabel", wraplength=px(1100), width=1)
+        limits.pack(side="bottom", fill="x", padx=px(10), pady=(0, px(10)))
+        limits.bind("<Configure>", lambda e: limits.configure(wraplength=max(e.width - 4, 100)))
         bar = ttk.Frame(self)
-        bar.pack(fill="x", padx=px(10), pady=px(6))
+        bar.pack(side="bottom", fill="x", padx=px(10), pady=px(6))
         self.status = ttk.Label(bar, text="Ready.")
         self.status.pack(side="left")
         self.progress = ttk.Progressbar(bar, mode="indeterminate", length=px(160))
         self.progress.pack(side="right")
-        limits = ttk.Label(self, text=LIMITS, style="Muted.TLabel", wraplength=px(1100), width=1)
-        limits.pack(fill="x", padx=px(10), pady=(0, px(10)))
-        limits.bind("<Configure>", lambda e: limits.configure(wraplength=max(e.width - 4, 100)))
+        tabs.pack(fill="both", expand=True, padx=px(10), pady=(px(10), 0))
         self.after(150, self._poll)
 
     # -- building --------------------------------------------------------------
@@ -264,15 +325,20 @@ class App(tk.Tk):
         self.run_btn = ttk.Button(row, text="Run comparison", style="Primary.TButton", command=self.run_compare)
         self.demo_btn = ttk.Button(row, text="Simulated demo", command=self.run_demo)
         self.floor_btn = ttk.Button(row, text="Measure noise floor", command=self.run_floor)
+        self.session_btn = ttk.Button(row, text="Simulated scan session", command=self.run_session)
+        self.preset_box = ttk.Combobox(row, textvariable=self.preset, values=list(config.SIM_SESSION["presets"]),
+                                       state="readonly", width=16)
         self.pdf_btn = ttk.Button(row, text="Open PDF report", command=self.open_pdf, state="disabled")
         self.viewer_btn = ttk.Button(row, text="Open 3D viewer", command=self.open_viewer)
         for b in (self.run_btn, self.demo_btn, self.floor_btn):
             b.pack(side="left", padx=(0, px(8)))
+        self.session_btn.pack(side="left", padx=(px(16), px(4)))
+        self.preset_box.pack(side="left")
         for b in (self.viewer_btn, self.pdf_btn):
             b.pack(side="right", padx=(px(8), 0))
         ttk.Checkbutton(row, text="Full text", variable=self.full_text, command=self._toggle_full).pack(
             side="right", padx=(px(8), px(16)))
-        self.busy_buttons += [self.run_btn, self.demo_btn, self.floor_btn, self.viewer_btn]
+        self.busy_buttons += [self.run_btn, self.demo_btn, self.floor_btn, self.session_btn, self.viewer_btn]
 
         res = ttk.Frame(f)
         res.grid(row=2, column=0, sticky="nsew", padx=(px(10), px(6)), pady=(0, px(10)))
@@ -360,6 +426,9 @@ class App(tk.Tk):
             self.pdf_btn.configure(state="disabled")    # the open-PDF button never had a PDF to open
         self.status.configure(text=message)
         self._busy_since, self._busy_msg = (time.time(), message) if busy else (None, message)
+        if self._tick_id:                               # one timer only: a session starts several jobs in a row
+            self.after_cancel(self._tick_id)
+            self._tick_id = None
         if busy:
             self.progress.start(15)
             self._tick()
@@ -370,7 +439,7 @@ class App(tk.Tk):
         """While a job runs the status line counts the seconds, so a quiet minute does not look frozen."""
         if self._busy_since is not None:
             self.status.configure(text=f"{self._busy_msg}  {int(time.time() - self._busy_since)} s")
-            self.after(1000, self._tick)
+            self._tick_id = self.after(1000, self._tick)
 
     def _start(self, args, message, done):
         """Run `python <args>` in a thread and call done((code, stdout, stderr)) in the window thread."""
@@ -444,6 +513,54 @@ class App(tk.Tk):
             return
         self._show_message(format_floor(json.loads(self._summary.read_text())["validation"]))
         self.status.configure(text="Noise floor measured. Run the comparison again to use it.")
+
+    # -- simulated scan session: three jobs in a row, like a real visit ------------------------
+    def run_session(self):
+        """Act out a real visit with simulated scans: (1) two scan FILES from a head as the chosen scanner,
+        (2) the noise floor of the first scan, measured with that scanner's noise, (3) the comparison and the
+        report, exactly as for two real files. The first box names the head to scan (blank or an earlier
+        simulated scan: the default head). A running log shows each step; the result shows the hidden truth."""
+        source = self.first.get().strip()
+        if Path(source).name.startswith("sim_"):
+            source = ""                                  # never scan a scan: start from a real head again
+        self._summary = None
+        self._session_log = ""
+        self.pdf = self._section = None                  # the PDF button must not open an earlier run's report
+        self.pdf_btn.configure(state="disabled")
+        self.compare_img.set(None)
+        self._show_message("Simulated scan session: nothing here is a real person or a real scanner.\n\n"
+                           "Step 1 of 3: capturing two scans with the " + self.preset.get() + "...")
+        self._start(session_args(source, self.preset.get()), "Step 1 of 3: scanning twice...", self._session_scanned)
+
+    def _session_scanned(self, res):
+        code, out, err = res
+        truth = parse_session(out) if code == 0 else None
+        if truth is None:
+            self._set_busy(False)
+            self._show_message("The simulated scans could not be made:\n\n" + tail(err or out))
+            return
+        first, second = project_path(truth["first"]), project_path(truth["second"])
+        self.first.set(first)
+        self.second.set(second)
+        self._session_log = session_scans_text(truth)
+        self._show_message(self._session_log + "\nStep 2 of 3: measuring the noise floor of scan A with the same noise...")
+        self._summary = summary_file(first)
+        self._start(validation_args(first, truth["noise_mm"], truth["noise_kind"]),
+                    "Step 2 of 3: measuring the noise floor (about 20 s)...", self._session_floored)
+
+    def _session_floored(self, res):
+        code, out, err = res
+        if code != 0:
+            self._set_busy(False)
+            self._show_message(self._session_log + "\nThe noise floor could not be measured:\n\n" + tail(err or out))
+            return
+        floor = json.loads(self._summary.read_text())["validation"]["noise_floor_mm"]
+        self._session_log += f"Step 2 of 3 done: noise floor {floor:.2f} mm (simulated measurement).\n"
+        self._show_message(self._session_log + "\nStep 3 of 3: comparing scan B with scan A and writing the report...")
+        first, second = self.first.get().strip(), self.second.get().strip()
+        self._summary = summary_file(first)
+        self._start(compare_args(first, second, self.use_llm.get(), "", ""),
+                    "Step 3 of 3: comparing the two scans (about a minute)...", self._compare_done)
 
     def open_pdf(self):
         if self.pdf and hasattr(os, "startfile"):

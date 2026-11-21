@@ -137,6 +137,24 @@ NOISE_SWEEP = {
     "smooth_mm": (0.3, 0.6, 1.0),
 }
 
+# Simulated scan session (src/synthetic/scan_session.py, the UI button "Simulated scan session"): two
+# separate scan FILES made from one head the way a scanner would deliver them, then compared by the real
+# pipeline. The three "scanners" are not devices: they are rows of the noise sweep (README), so the
+# result shows what the pipeline would say for noise of that kind.
+SIM_SESSION = {
+    "presets": {
+        "good scanner": {"noise_mm": 0.3, "noise_kind": "independent", "hole_radius_mm": 0.0},
+        "typical scanner": {"noise_mm": 0.3, "noise_kind": "smooth", "hole_radius_mm": 0.0},
+        "poor scanner": {"noise_mm": 0.6, "noise_kind": "smooth", "hole_radius_mm": 20.0},
+    },
+    "default": "typical scanner",
+    "bump_mm": 3.0, "dent_mm": -2.0,        # the hidden change in the second scan (right cheek / left cheek)
+    # Each scan keeps a random share of the source head's triangles (quadric decimation), so the two files
+    # have different points and triangles, as two real scans would. They never share a vertex.
+    "keep_triangles": (0.55, 0.80),
+    "dir": DATA_DIR / "sim_scans",          # inside data/: git-ignored; new names every time, nothing is overwritten
+}
+
 # --------------------------------------------------------------------------
 # Face landmarks (src/metrics/landmarks.py): render a front view of the mesh, detect landmarks
 # with MediaPipe, cast the pixel back onto the mesh for an exact 3D point

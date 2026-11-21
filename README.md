@@ -715,6 +715,33 @@ A mesh gets no noise floor until one has been measured, so a new head said "no n
 the **Measure noise floor** button now runs `src.viewer.validation_figure` on the first scan (about 20 s,
 simulated scans; the 0.3 mm independent noise of `config.SYNTHETIC`, see the noise sweep for what that
 leaves out) and shows the result; the next comparison uses it.
+**Simulated scan session** (button, with a choice of scanner): acts out a real visit with simulated scans
+from start to report. Three jobs in a row, with a running log and a seconds counter (about 15 s in all):
+(1) `src/synthetic/scan_session.py` writes two scan FILES from the head in the first box (blank: the default
+head) into `data/sim_scans/` (git-ignored, a new name every time, nothing overwritten): each has its own
+points (a random 55-80% of the triangles, so no vertex is shared), its own random head pose and noise of the
+scanner's kind, and the second carries a hidden change (+3 mm right cheek, -2 mm left cheek); (2) the noise
+floor of scan A is measured with the same noise; (3) the two files go through the normal comparison and PDF,
+exactly as two real files would, and the result shows the **hidden truth next to what the tool found**, which
+only a simulation can do. The PDF says that both scans are simulated and names the hidden change. The three
+scanners are not devices but rows of the noise sweep: *good* = 0.3 mm independent noise, *typical* = 0.3 mm
+smooth noise, *poor* = 0.6 mm smooth noise and a 20 mm-radius hole at the chin (`SIM_SESSION` in `config.py`).
+
+Example runs through the real window (one run each; the scans differ on every press):
+
+| scanner | noise floor | outward (truth +3 mm) | inward (truth -2 mm) | what to see |
+|---|---|---|---|---|
+| good | 0.63 mm | 2.3 mm near the right cheek, above the floor | 1.5 mm near the left cheek, above | both found, read about 75% (the known smoothing effect) |
+| typical | 1.61 mm | 2.5 mm near the right cheek, above | 1.5 mm near the left cheek, **within the noise** | smooth noise hides the smaller change |
+| poor | 2.05 mm | 2.0 mm, within, 140 mm from the nearest named site (**wrong place**) | 2.0 mm, within | nothing is credited; the quality verdict is WARN (hole 0.5% of the surface) |
+| poor (second run) | 2.10 mm | 2.1 mm, within, wrong place | 2.2 mm, **above**, 62 mm from the right cheek (**wrong place and wrong side**) | a false finding: only the revealed truth shows it |
+
+The last two rows are the reason for the feature: with a noisy scanner the tool can report a change above its
+own noise floor that is not the real one. Limits of the session: everything comes from ONE head, both scans are
+of the same surface (no expression, hair or lighting), the noise models are assumptions, and the floor
+measurement treats scan A as clean, so it under-states the difference of two noisy scans by up to about 1.4 times
+(see the docstring of `scan_session.py`). It shows how the method behaves, never how a real scanner does.
+
 The "Open 3D viewer" button used to say "started" even when the viewer exited at once (two different heads);
 it now reports the reason.
 

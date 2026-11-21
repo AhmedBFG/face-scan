@@ -130,6 +130,17 @@ def test_llm_text_with_right_numbers_but_a_wrong_noise_floor_claim_is_discarded(
     assert validate_text(lie, facts(analysis(floor=None)))[0]
 
 
+def test_a_report_of_a_simulated_session_says_both_scans_are_simulated_and_names_the_hidden_change():
+    from src.ai.report import limits
+    a = analysis()
+    a["session"] = {"preset": "poor scanner", "noise_mm": 0.6, "noise_kind": "smooth", "hole_radius_mm": 20.0,
+                    "bump_mm": 3.0, "dent_mm": -2.0}
+    text = " ".join(limits(a))
+    assert "BOTH scans are SIMULATED" in text and "'poor scanner'" in text and "+3 mm on the subject's right cheek" in text
+    assert "hole of 20 mm radius at the chin" in text and "0.6 mm per point" in text      # the floor's noise is the session's
+    assert "BOTH" not in " ".join(limits(analysis()))                                      # the one-mesh demo is unchanged
+
+
 def test_no_ollama_falls_back_to_the_template_and_says_so():
     def down(model, prompt):
         raise ConnectionError("connection refused")

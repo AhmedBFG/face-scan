@@ -166,7 +166,7 @@ def _landmark_table(ref, aligned, jitter, usable):
 
 
 def compare_scans(ref, later, ref_file="first scan", later_file="second scan", scale=1.0, simulated=False,
-                  heatmap_png=None, noise_floor_mm=None, landmark_jitter=None, landmark_usable=None):
+                  heatmap_png=None, noise_floor_mm=None, landmark_jitter=None, landmark_usable=None, session=None):
     """Quality-check both scans, align the second onto the first and measure the change.
 
     Returns the `analysis` dict everything else in this module works from:
@@ -176,12 +176,14 @@ def compare_scans(ref, later, ref_file="first scan", later_file="second scan", s
       change              {outward, inward, noise_floor_mm, stats, heatmap_png} or None
       landmarks           {rows, note} or None
       simulated, notes
+      session             the hidden truth of a simulated scan session (src/synthetic/scan_session.py) or None
     noise_floor_mm / landmark_jitter / landmark_usable come from the validation runs of the FIRST scan
     (results/<mesh>/summary.json); without them the report says that a change cannot be judged.
     A failed alignment is not an error here: it gives a "fail" verdict and a report without a heatmap."""
     checks = check_scan(ref, "first scan") + check_scan(later, "second scan")
     analysis = {"reference": _scan_facts(ref, ref_file, scale), "later": _scan_facts(later, later_file, scale),
-                "simulated": simulated, "alignment": None, "change": None, "landmarks": None, "notes": []}
+                "simulated": simulated, "session": session, "alignment": None, "change": None, "landmarks": None,
+                "notes": []}
     try:
         align = icp_align(later, ref)
     except ValueError as e:                      # icp_align's alarm: the scans do not line up
@@ -418,7 +420,15 @@ def llm_paragraph(template, fact_lines, about, use_llm=None, generate=None, verd
 def limits(analysis):
     """The limits section: what this report can not tell you."""
     out = []
-    if analysis["simulated"]:
+    session = analysis.get("session")
+    if session:
+        hole = (f", and a round hole of {session['hole_radius_mm']:g} mm radius at the chin" if session["hole_radius_mm"] else "")
+        out.append(f"BOTH scans are SIMULATED (a scan session of a '{session['preset']}' made from one head): each has its "
+                   f"own random points, {session['noise_mm']:g} mm of {session['noise_kind']} noise and a random head pose{hole}. "
+                   f"The second scan carries a hidden change of {session['bump_mm']:+g} mm on the subject's right cheek "
+                   f"and {session['dent_mm']:+g} mm on the left cheek, so the measured values above can be checked against "
+                   "it. This report demonstrates the method; it shows no real person and no real scanner.")
+    elif analysis["simulated"]:
         out.append(f"The second scan is SIMULATED: it is the first scan with a {DEMO_BUMP_MM:+g} mm swelling on the "
                    f"subject's right cheek and a {DEMO_DENT_MM:+g} mm dent on the left cheek added on purpose, plus "
                    "simulated noise and head motion. This report demonstrates the method; it shows no real change.")
@@ -426,9 +436,11 @@ def limits(analysis):
     if scale != 1.0:
         out.append(f"All millimetre values rely on an estimated size of this model (scale x{scale:g}), not on a "
                    "measured one.")
+    noise_mm = session["noise_mm"] if session else config.SYNTHETIC["sensor_noise_mm"]
     out += [
-        f"The noise floor was measured with simulated noise ({config.SYNTHETIC['sensor_noise_mm']:g} mm per point) on "
-        "copies of the same model. Two real scans differ more than that, so a real change should be clearly above it. "
+        f"The noise floor was measured with simulated noise ({noise_mm:g} "
+        "mm per point) on copies of the same model, with the first scan treated as clean. Two real scans differ more "
+        "than that, so a real change should be clearly above it. "
         "If a real scanner's noise is smooth (neighbouring points move together) the floor is about three times "
         "higher than this, and the quality check does not notice that kind of noise (noise sweep in the README).",
         "Each point is compared with the NEAREST point of the first scan. Movement along the surface (sideways) is "
@@ -559,9 +571,13 @@ def run(ref_arg=None, later_arg=None, use_llm=None, out_pdf=None, subject=None, 
     ref, ref_path = load_target(ref_arg)
     if subject:
         history.open_history(subject, ref_path.name, when)     # a refused entry stops here, before the work
+    session = None
     if later_arg:
         later, later_path = load_target(later_arg)
         later_file, later_stem = later_path.name, later_path.stem
+        sidecar = later_path.with_suffix(".sim.json")          # a scan from src/synthetic/scan_session.py says so
+        if sidecar.exists():
+            session = json.loads(sidecar.read_text())
     else:
         later, later_file, later_stem = demo_later_scan(ref), f"{ref_path.name} with a simulated change", "demo"
     out = out_dir_for(ref_path)
@@ -570,13 +586,14 @@ def run(ref_arg=None, later_arg=None, use_llm=None, out_pdf=None, subject=None, 
     lm = saved.get("landmarks", {})
     analysis = compare_scans(
         ref, later, ref_file=ref_path.name, later_file=later_file, scale=scale_of(ref_path),
-        simulated=not later_arg, heatmap_png=out / "m5_heatmap.png",
+        simulated=not later_arg or session is not None, heatmap_png=out / "m5_heatmap.png",
         noise_floor_mm=saved.get("validation", {}).get("noise_floor_mm"),
-        landmark_jitter=lm.get("noise_floor_mm"), landmark_usable=lm.get("usable"))
+        landmark_jitter=lm.get("noise_floor_mm"), landmark_usable=lm.get("usable"), session=session)
     interp = interpretation(analysis, use_llm)
     pdf = write_pdf(analysis, interp, out_pdf or config.REPORTS_DIR / f"{ref_path.stem}_vs_{later_stem}.pdf")
     update_summary(out, ref_path, ref, "report", {
-        "second_scan": later_file, "simulated": analysis["simulated"], "quality": analysis["quality"],
+        "second_scan": later_file, "simulated": analysis["simulated"], "session": session,
+        "quality": analysis["quality"],
         "alignment": analysis["alignment"], "change": analysis["change"],
         "interpretation_source": interp["source"], "interpretation": interp["text"],
         "interpretation_note": interp["note"], "pdf": str(pdf)})
