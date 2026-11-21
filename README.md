@@ -670,6 +670,14 @@ So read the table as a range: if the scanner is this noisy, changes smaller than
 face3d\Scripts\python.exe -m src.ui.app
 ```
 
+**Double-click instead:** `launch_ui.bat` starts the window with the project's own Python and no console
+window; errors during start-up go to `logs\ui.log` (git ignores it). `make_shortcut.ps1` puts a "Face change
+prototype" shortcut on the Desktop (`powershell -ExecutionPolicy Bypass -File make_shortcut.ps1`; run it
+again if the project folder moves, the shortcut stores the full path). This is a launcher, not a bundled
+`.exe`: it needs the `face3d` environment, `data\` and `models\` where they are, so it works on this
+computer only. Bundling everything (Open3D, MediaPipe, PyTorch, the ArcFace model) was considered and left
+out: several GB, and the window runs its jobs as `sys.executable -m ...`, which would break inside a bundle.
+
 A window with two tabs, so the tools can be used without typing commands. Tkinter is part of Python:
 nothing was installed.
 
