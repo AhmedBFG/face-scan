@@ -42,7 +42,7 @@ def main():
     args = ap.parse_args()
 
     mesh = clean_mesh(load_mesh(args.path))
-    stats = mesh_stats(mesh)
+    stats = mesh_stats(mesh, watertight=True)
     print("extent X,Y,Z (mm): %.1f, %.1f, %.1f | vertices %d | triangles %d"
           % (*stats["extent_mm"], stats["n_vertices"], stats["n_triangles"]))
     scale = scale_of(args.path or config.DEFAULT_MESH)

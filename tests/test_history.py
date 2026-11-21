@@ -53,6 +53,22 @@ def test_a_different_first_scan_or_a_bad_name_is_refused():
         history.add_entry("anna", scan("d.ply"), "16-11-2026")              # not YYYY-MM-DD
 
 
+def test_table_does_not_call_a_change_noise_when_no_noise_floor_was_measured():
+    unmeasured = scan("a.ply")
+    unmeasured["change"]["noise_floor_mm"] = None
+    unmeasured["change"]["outward"]["above_floor"] = False                 # what compare_scans stores without a floor
+    h = history.add_entry("anna", unmeasured, "2026-01-01")
+    line = history.table(h)[0]
+    assert "(noise)" not in line and "no noise floor measured" in line
+
+
+def test_the_history_command_gives_a_message_not_a_traceback_for_a_bad_name(monkeypatch):
+    monkeypatch.setattr("sys.argv", ["history", "..\\x"])
+    with pytest.raises(SystemExit) as e:
+        history.main()
+    assert "subject name" in str(e.value)
+
+
 def test_trend_paragraph_uses_the_llm_only_when_its_numbers_are_the_stored_ones():
     history.add_entry("anna", scan("a.ply"), "2026-01-01")
     one = history.trend_paragraph(history.load("anna"), use_llm=True, generate=lambda m, p: 1 / 0)

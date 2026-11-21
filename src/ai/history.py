@@ -127,8 +127,12 @@ def table(history):
         if e["outward"] is None:
             lines.append(f"{e['when']}  {e['verdict']:4s}  could not be compared  ({e['second_scan']}){flag}")
             continue
-        parts = [f"{label} {e[label]['mm']:.1f} mm {e[label]['where']}" + ("" if e[label]["above_floor"] else " (noise)")
-                 for label in ("outward", "inward")]
+        def judged(label):                       # without a noise floor a change is not "noise", it is unjudged
+            if e[label]["above_floor"]:
+                return ""
+            return " (no noise floor measured)" if e["noise_floor_mm"] is None else " (noise)"
+
+        parts = [f"{label} {e[label]['mm']:.1f} mm {e[label]['where']}" + judged(label) for label in ("outward", "inward")]
         lines.append(f"{e['when']}  {e['verdict']:4s}  " + " | ".join(parts) + f"  ({e['second_scan']}){flag}")
     return lines
 
@@ -260,7 +264,10 @@ def main():
     if args.demo:
         history, png = demo_history(args.mesh)
     elif args.subject:
-        history = load(args.subject)
+        try:
+            history = load(args.subject)
+        except HistoryError as e:                # a bad name: a message, not a traceback
+            raise SystemExit(str(e)) from None
         if history is None:
             raise SystemExit(f"no history for {args.subject!r} in {config.HISTORY['dir']}")
         png = config.RESULTS_DIR / f"history_{args.subject}.png"

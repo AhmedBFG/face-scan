@@ -24,7 +24,15 @@ def load_target(mesh_arg=None):
     if not path.exists():
         raise SystemExit(f"mesh not found: {path}\n(prepare raw meshes first with "
                          "src.core.prepare_mesh)")
-    return clean_mesh(load_mesh(path)), path
+    try:
+        mesh = clean_mesh(load_mesh(path))
+    except ValueError as e:                      # a file that is not a mesh: a message, not a traceback
+        raise SystemExit(f"{e}\n(is it a mesh file? prepare raw meshes with src.core.prepare_mesh)") from None
+    size = float(max(mesh.get_max_bound() - mesh.get_min_bound()))
+    if size < config.PREPARE["min_plausible_extent_mm"]:
+        raise SystemExit(f"{path} is only {size:g} mm across: it is not in millimetres (a head is about 200 mm). "
+                         "Prepare it first with src.core.prepare_mesh (--units m for metres).")
+    return mesh, path
 
 
 def mesh_paths(meshes, hutubs=False):

@@ -182,6 +182,18 @@ def test_demo_comparison_finds_the_simulated_changes(head, tmp_path):
     assert pdf.stat().st_size > 20000                                # the heatmap picture is inside
 
 
+def test_a_failed_alignment_still_reports_that_the_faces_look_like_different_people(monkeypatch):
+    """Two different heads fail to line up (UI test: residual 4.9 mm); the identity check must still speak."""
+    from src.ai import report
+    ball = o3d.geometry.TriangleMesh.create_sphere(radius=80.0, resolution=30)
+    ball.compute_vertex_normals()
+    monkeypatch.setattr(report, "icp_align", lambda *a, **k: (_ for _ in ()).throw(ValueError("alignment failed: 4.9 mm")))
+    monkeypatch.setattr(report, "_landmark_table", lambda *a: (None, {"similarity": 0.2}))
+    a = compare_scans(ball, ball)
+    names = {c["name"]: c["verdict"] for c in a["quality"]["checks"]}
+    assert names["alignment"] == "fail" and names["identity"] == "warn" and a["change"] is None
+
+
 def test_scans_that_do_not_line_up_give_a_fail_report(head):
     turned = o3d.geometry.TriangleMesh(head)
     T = np.eye(4)

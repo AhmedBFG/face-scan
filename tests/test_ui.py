@@ -44,7 +44,10 @@ def test_format_report_shows_verdict_changes_noise_label_and_the_simulated_warni
 def test_format_report_without_alignment_or_noise_floor():
     t = format_report({**SECTION, "change": None, "simulated": False, "interpretation_note": None})
     assert "could not be lined up" in t and "SIMULATED" not in t
-    assert "not measured yet" in format_report({**SECTION, "change": {**SECTION["change"], "noise_floor_mm": None}})
+    unknown = format_report({**SECTION, "change": {**SECTION["change"], "noise_floor_mm": None}})
+    assert "not measured yet" in unknown
+    # without a noise floor a change is neither "within the noise" nor above it: the window must not claim it
+    assert "within the noise" not in unknown and "no noise floor to judge it" in unknown
 
 
 def test_tail_keeps_the_last_lines():
@@ -64,5 +67,11 @@ def test_window_builds_and_runs_its_buttons_without_crashing():
         assert str(app.run_btn["state"]) == "normal" and str(app.pdf_btn["state"]) == "disabled"
         app.show_history()                                  # no person chosen: a message, no process
         assert "Choose or type" in app.history_text.get("1.0", "end")
+        app.pdf = "old.pdf"                                 # a failed run must not leave the earlier PDF openable
+        app.pdf_btn.configure(state="normal")
+        app._summary = None
+        app._compare_done((1, "", "mesh not found: x"))
+        assert app.pdf is None and str(app.pdf_btn["state"]) == "disabled"
+        assert "mesh not found" in app.compare_text.get("1.0", "end")
     finally:
         app.destroy()

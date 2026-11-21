@@ -52,6 +52,23 @@ def test_hutubs_heads_are_added_on_request_and_counted_in_their_own_panel(tmp_pa
         runs.mesh_paths([], hutubs=True)
 
 
+def test_a_file_that_is_no_mesh_and_a_mesh_in_metres_are_refused_with_a_message(tmp_path):
+    text = tmp_path / "notes_mm.ply"
+    text.write_text("not a mesh")
+    with pytest.raises(SystemExit, match="is it a mesh file"):
+        runs.load_target(text)
+    metres = tmp_path / "head_in_metres.ply"                              # a 0.2 m sphere: 0.2 "mm" across
+    o3d.io.write_triangle_mesh(str(metres), o3d.geometry.TriangleMesh.create_sphere(radius=0.1, resolution=20))
+    with pytest.raises(SystemExit, match="not in millimetres"):
+        runs.load_target(metres)
+
+
+def test_mesh_stats_skips_the_slow_watertight_check_unless_asked():
+    from src.core.mesh_io import mesh_stats
+    sphere = o3d.geometry.TriangleMesh.create_sphere(radius=80.0, resolution=20)
+    assert mesh_stats(sphere)["watertight"] is None and mesh_stats(sphere, watertight=True)["watertight"] is True
+
+
 def test_missing_mesh_gives_clear_error():
     with pytest.raises(SystemExit):
         runs.load_target("data/does_not_exist.ply")

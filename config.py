@@ -50,6 +50,9 @@ PREPARE = {
     "neck_search_fraction": (0.25, 0.70),  # where along the height to look for the neck
     "min_orientation_margin": 2.0,        # face-axis confidence below this -> warning (TUNE)
     "typical_head_width_mm": (130.0, 190.0),   # sanity range after unit conversion (head incl. ears)
+    # The comparison scripts refuse a mesh whose largest side is below this: a head in metres is 0.28
+    # "mm" and in cm 28; either runs for minutes and ends in a meaningless alignment failure.
+    "min_plausible_extent_mm": 50.0,
 }
 
 # --------------------------------------------------------------------------

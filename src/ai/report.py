@@ -186,6 +186,11 @@ def compare_scans(ref, later, ref_file="first scan", later_file="second scan", s
         align = icp_align(later, ref)
     except ValueError as e:                      # icp_align's alarm: the scans do not line up
         checks.append(check_alignment(error=e))
+        # two different people are the likeliest reason (the UI test of two HUTUBS heads: residual 4.9 mm).
+        # The identity model looks at each scan alone, so it can still say so without an alignment.
+        _, face = _landmark_table(ref, later, None, None)
+        if face and "similarity" in face:
+            checks.append(check_identity(face["similarity"]))
     else:
         checks.append(check_alignment(rmse_mm=align.rmse_mm))
         aligned = o3d.geometry.TriangleMesh(later)

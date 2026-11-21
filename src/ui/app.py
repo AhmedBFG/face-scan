@@ -70,8 +70,13 @@ def format_report(section):
                   else "Noise floor: not measured yet (run the validation first)"]
         for label in ("outward", "inward"):
             c = ch[label]
-            lines.append(f"Largest {label} change: {c['mm']:.1f} mm {c['where']}"
-                         + ("" if c["above_floor"] else "  (within the noise)"))
+            if c["above_floor"]:
+                judged = ""
+            elif ch["noise_floor_mm"] is None:      # no floor: neither "within the noise" nor above it
+                judged = "  (no noise floor to judge it)"
+            else:
+                judged = "  (within the noise)"
+            lines.append(f"Largest {label} change: {c['mm']:.1f} mm {c['where']}{judged}")
     lines += ["", section["interpretation"], f"(source: {section['interpretation_source']})"]
     if section.get("interpretation_note"):
         lines.append(section["interpretation_note"])
@@ -263,6 +268,8 @@ class App(tk.Tk):
         code, out, err = res
         self._set_busy(False)
         if code != 0:
+            self.pdf = None                         # the button must not open the PDF of an earlier run
+            self.pdf_btn.configure(state="disabled")
             self._show_text(self.compare_text, "The comparison did not finish:\n\n" + tail(err or out))
             self._show_image(self.compare_img, None)
             return

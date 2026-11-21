@@ -57,11 +57,13 @@ def clean_mesh(mesh):
     return mesh
 
 
-def mesh_stats(mesh):
+def mesh_stats(mesh, watertight=False):
     """Basic facts about a mesh as a dict (extent, spacing, topology flags).
 
     Vertex spacing is estimated as sqrt(surface area / vertex count): on a surface
     sampled roughly uniformly each vertex "owns" about spacing**2 of area.
+    watertight is only computed on request (else None): Open3D's check took 68 s on a raw
+    400,000-triangle head and nothing in the comparison needs it (found by running the UI on a raw mesh).
     """
     extent = mesh.get_axis_aligned_bounding_box().get_extent()
     n_vertices = len(mesh.vertices)
@@ -72,5 +74,5 @@ def mesh_stats(mesh):
         "approx_vertex_spacing_mm": float(np.sqrt(mesh.get_surface_area() / n_vertices)),
         "edge_manifold": mesh.is_edge_manifold(),
         "vertex_manifold": mesh.is_vertex_manifold(),
-        "watertight": mesh.is_watertight(),
+        "watertight": mesh.is_watertight() if watertight else None,
     }

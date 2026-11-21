@@ -638,6 +638,17 @@ window stays responsive during the roughly one-minute comparison, and Open3D ren
 Tk process. All buttons are disabled while a job runs (the 4 GB GPU is not shared between the local
 model and the viewer). Settings are in `config.UI`. Figure: `results/ui_compare.png`.
 
+Tested by driving the real window on prepared heads (our 3, 5 HUTUBS), two different people, the same file
+twice, raw and non-mesh files, bad person names and dates. What that found and fixed: a raw, unprepared mesh
+(metres, 400,000 triangles) ran for over 6 minutes because Open3D's watertight check alone takes 68 s, so
+the scripts now refuse a mesh smaller than 50 mm across with a message ("prepare it first") and skip that
+check; a non-mesh file or a bad person name showed a Python traceback; a change was called "within the
+noise" when no noise floor existed; the "Open PDF" button opened the previous run's PDF after a failed
+run; two different heads failed to line up without saying that the faces look like different people.
+Still open: a mesh gets no noise floor until `src.viewer.validation_figure` has been run on it, so every
+new head says "no noise floor to judge it"; the "Open 3D viewer" button says "started" even when the viewer
+exits at once (two different heads), the reason only appears in the console.
+
 Limits: Windows only for "Open PDF" (`os.startfile`); a comparison takes about a minute and cannot be
 cancelled (it stops after `config.UI["job_timeout_s"]`); the heatmap is shown shrunk by a whole number to
 fit, so small text in it needs the PDF or `results/<scan>/m5_heatmap.png`; the window shows what the CLI
