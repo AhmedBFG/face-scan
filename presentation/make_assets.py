@@ -72,21 +72,25 @@ def make_background(kind):
                 continue
             c = tuple(int(v) for v in ramp(t))
             d.ellipse((gx_ - r, gy_ - r, gx_ + r, gy_ + r), fill=c + (int(255 * strength * (1 - t) ** 0.7),))
-    im = Image.alpha_composite(im, dots)
+    # Three files per background, so that PowerPoint can animate the two moving layers (a slide background cannot move):
+    # bg_<kind>.png = the gradient with its glow (the layout background), dots_<kind>.png = the dot field (full slide, transparent),
+    # rings_<kind>.png = the rings, a square centred on the ring centre so that scaling it keeps the centre in place.
+    dots.save(A / f"dots_{kind}.png")
+    im.convert("RGB").save(A / f"bg_{kind}.png")
 
-    rings = Image.new("RGBA", (W * SS, H * SS), (0, 0, 0, 0))
+    R = 900                                                                             # rings stay within R px of their centre and fade out
+    rings = Image.new("RGBA", (2 * R * SS, 2 * R * SS), (0, 0, 0, 0))
     d = ImageDraw.Draw(rings)
     cx, cy, alpha, r0 = {"title": (W * 0.97, H * 0.02, 170, 230), "content": (W * 0.99, H * 0.0, 70, 300), "close": (W * 0.03, H * 1.0, 150, 230)}[kind]
-    r_max = 900                                                                         # rings stay in their corner and fade out
-    for k, r in enumerate(np.arange(r0, r_max, 52)):
-        t = (r - r0) / (r_max - r0)
+    for r in np.arange(r0, R, 52):
+        t = (r - r0) / (R - r0)
         c = tuple(int(v) for v in ramp(t, (PINK, VIOLET, BLUE)))
         a = int(alpha * (1 - t) ** 0.9)
-        d.ellipse(((cx - r) * SS, (cy - r) * SS, (cx + r) * SS, (cy + r) * SS), outline=c + (a,), width=6 * SS)
-    rings = rings.resize((W, H), Image.LANCZOS)
-    im = Image.alpha_composite(im, rings.filter(ImageFilter.GaussianBlur(9)))        # a soft glow under the crisp lines
-    im = Image.alpha_composite(im, rings)
-    im.convert("RGB").save(A / f"bg_{kind}.png")
+        d.ellipse(((R - r) * SS, (R - r) * SS, (R + r) * SS, (R + r) * SS), outline=c + (a,), width=6 * SS)
+    rings = rings.resize((2 * R, 2 * R), Image.LANCZOS)
+    rings = Image.alpha_composite(rings.filter(ImageFilter.GaussianBlur(9)), rings)    # a soft glow under the crisp lines
+    rings.resize((1200, 1200), Image.LANCZOS).save(A / f"rings_{kind}.png", optimize=True)   # 96 dpi when shown 12.5 in wide: smooth lines need no more
+    return {"ring_cx": cx / W, "ring_cy": cy / H, "ring_r": R / W}                    # as shares of the slide width/height, for build_deck.js
 
 
 # ---------------------------------------------------------------------------------------------------------
@@ -308,8 +312,9 @@ def make_app_pictures():
 
 
 if __name__ == "__main__":
-    for kind in ("title", "content", "close"):
-        make_background(kind)
+    import json
+    layers = {kind: make_background(kind) for kind in ("title", "content", "close")}
+    (A / "backdrop.json").write_text(json.dumps(layers))
     for kind in ("align", "measure", "judge", "report", "medical", "dental", "cosmetic", "sport", "fit", "industry"):
         make_icon(kind)
     make_head_renders()

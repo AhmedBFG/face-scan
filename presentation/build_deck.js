@@ -91,6 +91,23 @@ const badge = (s, name, n, x, y, d = 0.62, fill = C.accent1) => {
 };
 const text = (s, str, o) => s.addText(str, { isTextBox: true, margin: 0, valign: "top", color: C.text1, fontSize: 18, ...o, objectName: reg(o.objectName || `Text ${++TXT}`) });
 const pic = (s, file, o) => s.addImage({ path: A(file), ...o, objectName: reg(o.objectName) });
+
+// Moving background: the layout holds only the gradient; the dot field and the rings are pictures at the very back of every
+// slide (added first), and motion.js lets the rings breathe and the dots drift until the slide ends. In a still export they
+// sit exactly where the old one-piece background had them. Made by make_assets.py; backdrop.json says where the rings are.
+const BACKDROP = JSON.parse(fs.readFileSync(A("backdrop.json"), "utf8"));
+const SLIDE_W = 13.333, SLIDE_H = 7.5;
+const KIND_OF = { TITLE_DARK: "title", CLOSE_DARK: "close", CONTENT: "content" };
+const addSlideWithBackdrop = pres.addSlide.bind(pres);
+pres.addSlide = (o) => {
+  const s = addSlideWithBackdrop(o);
+  const kind = KIND_OF[o.masterName], b = BACKDROP[kind], r = b.ring_r * SLIDE_W;
+  s.addImage({ path: A(`dots_${kind}.png`), x: 0, y: 0, w: SLIDE_W, h: SLIDE_H, objectName: "Backdrop dots" });
+  s.addImage({ path: A(`rings_${kind}.png`), x: b.ring_cx * SLIDE_W - r, y: b.ring_cy * SLIDE_H - r, w: 2 * r, h: 2 * r, objectName: "Backdrop rings" });
+  (MOTION[pres.slides.length] ??= { groups: [] }).ambient = [{ name: "Backdrop rings", kind: "breathe", dur: 5000, amount: 6 },
+                                                           { name: "Backdrop dots", kind: "drift", dur: 7000, amount: 1.5 }];
+  return s;
+};
 const label = (s, str) => text(s, str.toUpperCase(), { x: 0.7, y: 0.38, w: 8, h: 0.3, fontSize: 13, bold: true, color: C.accent5, charSpacing: 4 });
 const credit = (s, str, w = 11.9) => text(s, str, { x: 0.7, y: 6.68, w, h: 0.3, fontSize: 11, color: C.accent5 });
 const arrow = (s, name, x, y) => s.addShape(pres.ShapeType.rightArrow, { x, y, w: 0.26, h: 0.36, fill: { color: C.accent4 }, line: { color: C.accent4, width: 0.5 }, objectName: reg(name) });

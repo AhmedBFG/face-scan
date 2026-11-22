@@ -40,10 +40,37 @@ function unitsOf(g, ids) {
   return units;
 }
 
-function timing(groups, ids) {
+// Looping background motion (emphasis effects, "repeat until end of slide", back and forth with easing):
+//   breathe: the shape grows by `amount` per cent and shrinks again (rings pulse around their centre)
+//   drift:   the shape wanders `amount` per cent of the slide to the upper right and back (the dot field floats)
+// A straight path out and (autoRev) back. Adding ptsTypes or rCtr made PowerPoint call the file corrupt: leave them out.
+function motion(a, b, loop, tgt) {
+  const names = `<p:attrNameLst><p:attrName>ppt_x</p:attrName><p:attrName>ppt_y</p:attrName></p:attrNameLst>`;
+  return `<p:animMotion origin="layout" path="M 0 0 L ${a.amount / 100} ${-a.amount / 100} E" pathEditMode="relative"><p:cBhvr><p:cTn id="${b}" ${loop}/>${tgt}${names}</p:cBhvr></p:animMotion>`;
+}
+
+function ambientXml(list, ids, nextId) {
+  return list.map((a) => {
+    const spid = ids[a.name];
+    if (spid === undefined) throw new Error(`motion: no shape named "${a.name}" on this slide`);
+    const [e, b, mid] = [nextId(), nextId(), nextId()];
+    const loop = `dur="${a.dur}" autoRev="1" repeatCount="indefinite" accel="40000" decel="40000" fill="hold"`;
+    const tgt = `<p:tgtEl><p:spTgt spid="${spid}"/></p:tgtEl>`;
+    const body = a.kind === "breathe"
+      ? `<p:animScale><p:cBhvr><p:cTn id="${b}" ${loop}/>${tgt}</p:cBhvr><p:by x="${100000 + a.amount * 1000}" y="${100000 + a.amount * 1000}"/></p:animScale>`
+      : motion(a, b, loop, tgt);
+    const [preset, cls] = a.kind === "breathe" ? [6, "emph"] : [0, "path"];
+    return `<p:par><p:cTn id="${mid}" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst><p:childTnLst>` +
+      `<p:par><p:cTn id="${e}" presetID="${preset}" presetClass="${cls}" presetSubtype="0" fill="hold" nodeType="withEffect"><p:stCondLst><p:cond delay="0"/></p:stCondLst><p:childTnLst>${body}</p:childTnLst></p:cTn></p:par>` +
+      `</p:childTnLst></p:cTn></p:par>`;
+  }).join("");
+}
+
+function timing(groups, ids, ambient = []) {
   let n = 3;                                              // 1 = root, 2 = main sequence, 3 = the auto-start group
   let start = 300;                                        // ms after the slide appears
   const builds = [];
+  const loops = ambientXml(ambient, ids, () => ++n);
   const middle = groups.flatMap((g) => {
     const units = unitsOf(g, ids);
     if (units.chartBuild) builds.push(units.chartBuild);
@@ -68,7 +95,7 @@ function timing(groups, ids) {
   const bld = builds.length ? `<p:bldLst>${builds.map((b) => `<p:bldGraphic spid="${b.spid}" grpId="0"><p:bldSub><a:bldChart bld="${b.by}"/></p:bldSub></p:bldGraphic>`).join("")}</p:bldLst>` : "";
   return `<p:timing><p:tnLst><p:par><p:cTn id="1" dur="indefinite" restart="never" nodeType="tmRoot"><p:childTnLst>` +
     `<p:seq concurrent="1" nextAc="seek"><p:cTn id="2" dur="indefinite" nodeType="mainSeq"><p:childTnLst>` +
-    `<p:par><p:cTn id="3" fill="hold"><p:stCondLst><p:cond delay="indefinite"/><p:cond evt="onBegin" delay="0"><p:tn val="2"/></p:cond></p:stCondLst><p:childTnLst>${middle}</p:childTnLst></p:cTn></p:par>` +
+    `<p:par><p:cTn id="3" fill="hold"><p:stCondLst><p:cond delay="indefinite"/><p:cond evt="onBegin" delay="0"><p:tn val="2"/></p:cond></p:stCondLst><p:childTnLst>${loops}${middle}</p:childTnLst></p:cTn></p:par>` +
     `</p:childTnLst></p:cTn><p:prevCondLst><p:cond evt="onPrev" delay="0"><p:tgtEl><p:sldTgt/></p:tgtEl></p:cond></p:prevCondLst>` +
     `<p:nextCondLst><p:cond evt="onNext" delay="0"><p:tgtEl><p:sldTgt/></p:tgtEl></p:cond></p:nextCondLst></p:seq></p:childTnLst></p:cTn></p:par></p:tnLst>${bld}</p:timing>`;
 }
@@ -80,12 +107,32 @@ async function addMotion(file, slides) {
     let xml = await zip.file(part).async("string");
     const ids = {};
     for (const mt of xml.matchAll(/<p:cNvPr id="(\d+)" name="([^"]*)"/g)) ids[mt[2]] = mt[1];
-    const add = (m.transition ? TRANSITIONS[m.transition] : "") + (m.groups && m.groups.length ? timing(m.groups, ids) : "");
+    const animated = (m.groups && m.groups.length) || (m.ambient && m.ambient.length);
+    const add = (m.transition ? TRANSITIONS[m.transition] : "") + (animated ? timing(m.groups || [], ids, m.ambient || []) : "");
     if (xml.includes("<p:transition") || xml.includes("<p:timing")) throw new Error(`${part} already has motion`);
     xml = xml.replace("</p:sld>", add + "</p:sld>");                 // schema order: cSld, clrMapOvr, transition, timing
     zip.file(part, xml);
   }
+  await dedupeMedia(zip);
   fs.writeFileSync(file, await zip.generateAsync({ type: "nodebuffer", compression: "DEFLATE" }));
+}
+
+// pptxgenjs stores a picture again for every slide that uses it (the moving background alone is 2 pictures x 16 slides).
+// Identical files are merged: every relationship that pointed at a copy points at the first one, and the copies are dropped.
+async function dedupeMedia(zip) {
+  const crypto = require("crypto");
+  const first = {}, rename = {};
+  for (const name of Object.keys(zip.files).filter((n) => n.startsWith("ppt/media/"))) {
+    const hash = crypto.createHash("sha1").update(await zip.file(name).async("nodebuffer")).digest("hex") + name.slice(name.lastIndexOf("."));
+    if (first[hash]) rename[name.split("/").pop()] = first[hash].split("/").pop();
+    else first[hash] = name;
+  }
+  for (const rels of Object.keys(zip.files).filter((n) => n.endsWith(".rels"))) {
+    let xml = await zip.file(rels).async("string");
+    const fixed = xml.replace(/Target="([^"]*\/media\/)([^"]+)"/g, (m, dir, f) => (rename[f] ? `Target="${dir}${rename[f]}"` : m));
+    if (fixed !== xml) zip.file(rels, fixed);
+  }
+  for (const dup of Object.keys(rename)) zip.remove("ppt/media/" + dup);
 }
 
 module.exports = { addMotion };

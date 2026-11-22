@@ -825,6 +825,11 @@ Motion: every slide has a transition (fade, a push where a new part starts on sl
 end), and the cards, pictures and charts appear one after another on their own, a moment after the slide opens, so no
 extra clicks are needed while talking (the three charts are animated the way PowerPoint's "By Category" and "By Series" options do it: axes first, then bars grow one bump height or one task at a time, and each line is drawn left to right, one after the other). pptxgenjs cannot
 write transitions or animations, so `presentation/motion.js` adds them to the finished file by editing the slide XML.
+The background moves too: the dot field and the rings are separate transparent pictures at the back of every slide (a slide
+background cannot move), the rings slowly "breathe" (grow 6 % and shrink again, 5 s) and the dots drift about 1.5 % of the
+slide to the upper right and back (7 s), both repeating until the slide ends. `make_assets.py` writes the layers
+(`bg_*`, `dots_*`, `rings_*`, `backdrop.json`); `motion.js` also merges identical pictures, because pptxgenjs stores the same
+picture again on every slide. PowerPoint called the file corrupt when the motion path had `ptsTypes` or `rCtr`, so they are left out.
 The GIFs only move in slide-show mode (F5); the exported slide images show their first frame. To write to another
 file name (PowerPoint locks a file that is open), set `$env:DECK_OUT = "face_scan_motion.pptx"` before `node build_deck.js`.
 
