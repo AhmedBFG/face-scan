@@ -99,13 +99,36 @@ const BACKDROP = JSON.parse(fs.readFileSync(A("backdrop.json"), "utf8"));
 const SLIDE_W = 13.333, SLIDE_H = 7.5;
 const KIND_OF = { TITLE_DARK: "title", CLOSE_DARK: "close", CONTENT: "content" };
 const addSlideWithBackdrop = pres.addSlide.bind(pres);
+// Three depths, back to front, each with its own slow rhythm (an out-and-back loop of 16 to 34 s, eased at both ends, so
+// nothing ever starts, stops or repeats in step):
+//   glows  big soft colour discs (no edge) that float along curved paths; fainter on content slides so text stays easy to read
+//   dots   the dot field, drawn 60 px beyond every edge, drifts about 1 % of the slide
+//   rings  stay in place and fade to half strength and back
+// A path is in shares of the slide size; "C" makes a smooth curve. Positions are the centre of each glow as shares of the slide.
+const GLOWS = {
+  title:   [{ img: "orb_violet", cx: 0.18, cy: 0.30, d: 8.5, fade: 50, dur: 26000, path: "M 0 0 C 0.03 -0.07 0.09 -0.08 0.12 -0.02 C 0.15 0.04 0.08 0.09 0 0.05 E" },
+            { img: "orb_pink",   cx: 0.78, cy: 0.85, d: 7.0, fade: 55, dur: 31000, path: "M 0 0 C -0.04 -0.06 -0.10 -0.05 -0.12 0.00 C -0.14 0.05 -0.06 0.07 0 0.03 E" },
+            { img: "orb_blue",   cx: 0.50, cy: 0.05, d: 7.5, fade: 55, dur: 34000, path: "M 0 0 C -0.05 0.04 -0.09 0.10 -0.04 0.14 C 0.02 0.18 0.06 0.08 0 0 E" }],
+  content: [{ img: "orb_violet", cx: 0.10, cy: 0.95, d: 7.5, fade: 74, dur: 26000, path: "M 0 0 C 0.03 -0.07 0.09 -0.08 0.12 -0.02 C 0.15 0.04 0.08 0.08 0 0.05 E" },
+            { img: "orb_blue",   cx: 0.62, cy: 0.02, d: 8.0, fade: 78, dur: 34000, path: "M 0 0 C -0.05 0.04 -0.09 0.10 -0.04 0.14 C 0.02 0.18 0.06 0.08 0 0 E" },
+            { img: "orb_pink",   cx: 0.97, cy: 0.88, d: 5.5, fade: 80, dur: 29000, path: "M 0 0 C -0.04 -0.06 -0.10 -0.05 -0.12 0.00 C -0.14 0.05 -0.06 0.07 0 0.03 E" }],
+  close:   [{ img: "orb_violet", cx: 0.85, cy: 0.15, d: 8.5, fade: 50, dur: 28000, path: "M 0 0 C -0.03 0.06 -0.08 0.08 -0.11 0.03 C -0.14 -0.02 -0.07 -0.07 0 -0.04 E" },
+            { img: "orb_pink",   cx: 0.25, cy: 0.85, d: 7.0, fade: 55, dur: 32000, path: "M 0 0 C 0.04 -0.05 0.09 -0.04 0.11 0.01 C 0.13 0.06 0.05 0.08 0 0.03 E" },
+            { img: "orb_blue",   cx: 0.55, cy: 0.50, d: 6.5, fade: 70, dur: 36000, path: "M 0 0 C 0.05 0.03 0.07 0.09 0.02 0.11 C -0.04 0.13 -0.06 0.05 0 0 E" }],
+};
 pres.addSlide = (o) => {
   const s = addSlideWithBackdrop(o);
-  const kind = KIND_OF[o.masterName], b = BACKDROP[kind], r = b.ring_r * SLIDE_W;
-  s.addImage({ path: A(`dots_${kind}.png`), x: 0, y: 0, w: SLIDE_W, h: SLIDE_H, objectName: "Backdrop dots" });
+  const kind = KIND_OF[o.masterName], b = BACKDROP[kind], r = b.ring_r * SLIDE_W, m = b.dots_margin * SLIDE_W;
+  const ambient = [];
+  GLOWS[kind].forEach((g, i) => {                                                    // names are numbered: a slide may hold several glows
+    s.addImage({ path: A(`${g.img}.png`), x: g.cx * SLIDE_W - g.d / 2, y: g.cy * SLIDE_H - g.d / 2, w: g.d, h: g.d, transparency: g.fade, objectName: `Backdrop glow ${i + 1}` });
+    ambient.push({ name: `Backdrop glow ${i + 1}`, kind: "path", dur: g.dur, path: g.path });
+  });
+  s.addImage({ path: A(`dots_${kind}.png`), x: -m, y: -m, w: SLIDE_W + 2 * m, h: SLIDE_H + 2 * m, objectName: "Backdrop dots" });
   s.addImage({ path: A(`rings_${kind}.png`), x: b.ring_cx * SLIDE_W - r, y: b.ring_cy * SLIDE_H - r, w: 2 * r, h: 2 * r, objectName: "Backdrop rings" });
-  (MOTION[pres.slides.length] ??= { groups: [] }).ambient = [{ name: "Backdrop rings", kind: "breathe", dur: 5000, amount: 6 },
-                                                           { name: "Backdrop dots", kind: "drift", dur: 7000, amount: 1.5 }];
+  ambient.push({ name: "Backdrop dots", kind: "path", dur: 16000, path: "M 0 0 C 0.004 -0.006 0.010 -0.006 0.012 -0.002 E" },
+               { name: "Backdrop rings", kind: "pulse", dur: 9000, to: 50 });
+  (MOTION[pres.slides.length] ??= { groups: [] }).ambient = ambient;
   return s;
 };
 const label = (s, str) => text(s, str.toUpperCase(), { x: 0.7, y: 0.38, w: 8, h: 0.3, fontSize: 13, bold: true, color: C.accent5, charSpacing: 4 });

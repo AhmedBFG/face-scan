@@ -40,13 +40,18 @@ function unitsOf(g, ids) {
   return units;
 }
 
-// Looping background motion (emphasis effects, "repeat until end of slide", back and forth with easing):
-//   breathe: the shape grows by `amount` per cent and shrinks again (rings pulse around their centre)
-//   drift:   the shape wanders `amount` per cent of the slide to the upper right and back (the dot field floats)
-// A straight path out and (autoRev) back. Adding ptsTypes or rCtr made PowerPoint call the file corrupt: leave them out.
+// Looping background motion ("repeat until end of slide", out and back with easing at both ends, so it never jerks):
+//   path:  the shape follows a motion path given in shares of the slide size, e.g. "M 0 0 C 0.04 -0.05 0.1 -0.04 0.12 0.02 E"
+//          (curves make it float instead of sliding in a line)
+//   pulse: the shape's opacity goes from 100 % down to `to` per cent and back
+// Adding ptsTypes or rCtr to a path made PowerPoint call the file corrupt: leave them out.
 function motion(a, b, loop, tgt) {
   const names = `<p:attrNameLst><p:attrName>ppt_x</p:attrName><p:attrName>ppt_y</p:attrName></p:attrNameLst>`;
-  return `<p:animMotion origin="layout" path="M 0 0 L ${a.amount / 100} ${-a.amount / 100} E" pathEditMode="relative"><p:cBhvr><p:cTn id="${b}" ${loop}/>${tgt}${names}</p:cBhvr></p:animMotion>`;
+  return `<p:animMotion origin="layout" path="${a.path}" pathEditMode="relative"><p:cBhvr><p:cTn id="${b}" ${loop}/>${tgt}${names}</p:cBhvr></p:animMotion>`;
+}
+function pulse(a, b, loop, tgt) {
+  return `<p:anim calcmode="lin" valueType="num"><p:cBhvr><p:cTn id="${b}" ${loop}/>${tgt}<p:attrNameLst><p:attrName>style.opacity</p:attrName></p:attrNameLst></p:cBhvr>` +
+    `<p:tavLst><p:tav tm="0"><p:val><p:fltVal val="1"/></p:val></p:tav><p:tav tm="100000"><p:val><p:fltVal val="${a.to / 100}"/></p:val></p:tav></p:tavLst></p:anim>`;
 }
 
 function ambientXml(list, ids, nextId) {
@@ -54,12 +59,10 @@ function ambientXml(list, ids, nextId) {
     const spid = ids[a.name];
     if (spid === undefined) throw new Error(`motion: no shape named "${a.name}" on this slide`);
     const [e, b, mid] = [nextId(), nextId(), nextId()];
-    const loop = `dur="${a.dur}" autoRev="1" repeatCount="indefinite" accel="40000" decel="40000" fill="hold"`;
+    const loop = `dur="${a.dur}" autoRev="1" repeatCount="indefinite" accel="50000" decel="50000" fill="hold"`;
     const tgt = `<p:tgtEl><p:spTgt spid="${spid}"/></p:tgtEl>`;
-    const body = a.kind === "breathe"
-      ? `<p:animScale><p:cBhvr><p:cTn id="${b}" ${loop}/>${tgt}</p:cBhvr><p:by x="${100000 + a.amount * 1000}" y="${100000 + a.amount * 1000}"/></p:animScale>`
-      : motion(a, b, loop, tgt);
-    const [preset, cls] = a.kind === "breathe" ? [6, "emph"] : [0, "path"];
+    const body = a.kind === "pulse" ? pulse(a, b, loop, tgt) : motion(a, b, loop, tgt);
+    const [preset, cls] = a.kind === "pulse" ? [9, "emph"] : [0, "path"];
     return `<p:par><p:cTn id="${mid}" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst><p:childTnLst>` +
       `<p:par><p:cTn id="${e}" presetID="${preset}" presetClass="${cls}" presetSubtype="0" fill="hold" nodeType="withEffect"><p:stCondLst><p:cond delay="0"/></p:stCondLst><p:childTnLst>${body}</p:childTnLst></p:cTn></p:par>` +
       `</p:childTnLst></p:cTn></p:par>`;

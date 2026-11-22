@@ -58,12 +58,13 @@ def make_background(kind):
     glow = np.exp(-(((xx - gx * W) ** 2 + (yy - gy * H) ** 2) / (0.45 * W) ** 2))[..., None] * np.array([70, 30, 140], np.float32) * gs
     im = Image.fromarray(np.clip(base + glow, 0, 255).astype(np.uint8)).convert("RGBA")
 
-    dots = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    M = 60                                                                              # the dot layer is drawn M px beyond every edge, so that it can drift without showing a border
+    dots = Image.new("RGBA", (W + 2 * M, H + 2 * M), (0, 0, 0, 0))
     d = ImageDraw.Draw(dots)
     anchor, radius, spacing, max_r, strength = {"title": ((0, H), 480, 24, 7.5, 0.6), "content": ((0, H), 430, 22, 5.0, 0.45),
                                                  "close": ((W, 0), 700, 24, 8.0, 0.9)}[kind]
-    for gy_ in np.arange(0, H + spacing, spacing):
-        for gx_ in np.arange(0, W + spacing, spacing):
+    for gy_ in np.arange(-M, H + M + spacing, spacing):
+        for gx_ in np.arange(-M, W + M + spacing, spacing):
             t = np.hypot(gx_ - anchor[0], gy_ - anchor[1]) / radius
             if t >= 1.0:
                 continue
@@ -71,7 +72,8 @@ def make_background(kind):
             if r < 0.8:
                 continue
             c = tuple(int(v) for v in ramp(t))
-            d.ellipse((gx_ - r, gy_ - r, gx_ + r, gy_ + r), fill=c + (int(255 * strength * (1 - t) ** 0.7),))
+            x, y = gx_ + M, gy_ + M
+            d.ellipse((x - r, y - r, x + r, y + r), fill=c + (int(255 * strength * (1 - t) ** 0.7),))
     # Three files per background, so that PowerPoint can animate the two moving layers (a slide background cannot move):
     # bg_<kind>.png = the gradient with its glow (the layout background), dots_<kind>.png = the dot field (full slide, transparent),
     # rings_<kind>.png = the rings, a square centred on the ring centre so that scaling it keeps the centre in place.
@@ -90,7 +92,20 @@ def make_background(kind):
     rings = rings.resize((2 * R, 2 * R), Image.LANCZOS)
     rings = Image.alpha_composite(rings.filter(ImageFilter.GaussianBlur(9)), rings)    # a soft glow under the crisp lines
     rings.resize((1200, 1200), Image.LANCZOS).save(A / f"rings_{kind}.png", optimize=True)   # 96 dpi when shown 12.5 in wide: smooth lines need no more
-    return {"ring_cx": cx / W, "ring_cy": cy / H, "ring_r": R / W}                    # as shares of the slide width/height, for build_deck.js
+    return {"ring_cx": cx / W, "ring_cy": cy / H, "ring_r": R / W, "dots_margin": M / W}   # as shares of the slide width/height, for build_deck.js
+
+
+def make_orbs(N=800):
+    """Big soft colour glows (a blurred disc: opaque in the middle, fading smoothly to nothing at the rim). Moved slowly along
+    curved paths they give the background depth; they have no edge that could look like a sliding picture."""
+    yy, xx = np.mgrid[0:N, 0:N].astype(np.float32)
+    r = np.hypot(xx - N / 2, yy - N / 2) / (N / 2)
+    fall = np.clip(1 - r, 0, 1) ** 2.2                                                   # smooth falloff, exactly 0 at the rim
+    for name, rgb in (("violet", VIOLET), ("pink", FUCHSIA), ("blue", BLUE)):
+        px = np.zeros((N, N, 4), np.uint8)
+        px[..., :3] = rgb
+        px[..., 3] = (200 * fall).astype(np.uint8)
+        Image.fromarray(px).save(A / f"orb_{name}.png", optimize=True)
 
 
 # ---------------------------------------------------------------------------------------------------------
@@ -315,6 +330,7 @@ if __name__ == "__main__":
     import json
     layers = {kind: make_background(kind) for kind in ("title", "content", "close")}
     (A / "backdrop.json").write_text(json.dumps(layers))
+    make_orbs()
     for kind in ("align", "measure", "judge", "report", "medical", "dental", "cosmetic", "sport", "fit", "industry"):
         make_icon(kind)
     make_head_renders()
