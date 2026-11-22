@@ -793,24 +793,33 @@ about 900 pixels high the bottom (the "why" line of the checks) can be cut off. 
 shell: it is covered by tests of its helpers, of the dashboard and image widgets and a smoke test of the
 button states, not by click-by-click tests.
 
-## Presentation (10 slides, about 10 minutes)
+## Presentation (13 slides, about 10 minutes)
 
-`presentation/build_deck.js` builds `presentation/face_scan.pptx` with the npm package `pptxgenjs` (installed in
-`presentation/`, git-ignored with the generated slides and images; `npm install` there once). The slide text and
-speaker notes are in the script; the charts read their numbers from `results/*/summary.json`, so they follow the
-project. The pictures in `presentation/assets/` are made from the HUTUBS heatmap (`results/hutubs_pp10_mm/`) and from
-window screenshots of a scan session on a HUTUBS head. Rebuild after editing the script:
+A dark navy/violet/pink deck for a non-expert audience. Two scripts make it, in this order:
+
+1. `presentation/make_assets.py` draws the pictures into `presentation/assets/`: slide backgrounds, four step icons,
+   head renders (points, wire mesh, shaded surface, stable regions, before/after alignment) from the working mesh with
+   Open3D offscreen, an explainer of the noise floor, and crops of the HUTUBS heatmap and of the demo window. Two
+   pictures are screenshots you take once (`results/hutubs_pp10_mm/` heatmap, a scan-session window saved as
+   `assets/viewer_raw.png`); without them the script skips those pictures.
+2. `presentation/build_deck.js` builds `presentation/face_scan.pptx` with the npm package `pptxgenjs` (installed in
+   `presentation/`; `npm install` there once). The slide text and speaker notes are in the script; the charts read
+   their numbers from `results/*/summary.json`, so they follow the project.
 
 ```powershell
+$env:PYTHONPATH = "."; face3d\Scripts\python.exe presentation\make_assets.py
 cd presentation
-$env:NODE_PATH = "$PWD\node_modules"; $env:PPTX_SKILL_DIR = "<folder of the pptx skill>"; node build_deck.js
+$env:NODE_PATH = "$PWD
+ode_modules"; $env:PPTX_SKILL_DIR = "<folder of the pptx skill>"; node build_deck.js
 ```
 
-The script also needs the pptx skill's `apply_theme.js` (it writes the colour theme into the file). The deck was
-checked by opening it in PowerPoint through its automation interface and exporting every slide as an image.
-`npm audit` reports 2 high advisories in `image-size`, which pptxgenjs uses to read picture sizes; it only reads
-our own PNGs here, and the suggested fix is a breaking version change, so it was left alone. If you edit the
-`.pptx` by hand in PowerPoint, a rebuild overwrites those edits.
+The build script also needs the pptx skill's `apply_theme.js` (it writes the colour theme into the file). The deck was
+checked by opening it in PowerPoint through its automation interface and exporting every slide as an image. Generated
+files (`assets/`, `render/`, `node_modules/`, `*.pptx`) are git-ignored because they show faces. Known limits of the deck:
+the heading font Bahnschrift SemiBold ships with Windows, so another computer substitutes a font and text may wrap
+differently; a rebuild overwrites hand edits made in PowerPoint; `npm audit` reports 2 high advisories in
+`image-size`, which pptxgenjs uses to read picture sizes (it only reads our own PNGs, and the suggested fix is a
+breaking version change, so it was left alone). The noise explainer on slide 7 is drawn for explanation, not measured.
 
 ## Known limits (for the report)
 

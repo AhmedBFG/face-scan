@@ -1,5 +1,6 @@
-// Builds presentation/face_scan.pptx (10 slides, about 10 minutes, non-expert audience).
-//   cd presentation && node build_deck.js
+// Builds presentation/face_scan.pptx (13 slides, about 10 minutes, non-expert audience, dark navy/violet/pink look).
+//   1. PYTHONPATH=. face3d\Scripts\python.exe presentation\make_assets.py     (backgrounds, icons, head pictures)
+//   2. cd presentation && node build_deck.js
 // Every number in a chart comes from the result files in ../results, so the deck follows the project;
 // the few numbers typed here (alignment error) say where they come from. Edit the text below, rebuild.
 const fs = require("fs");
@@ -11,16 +12,20 @@ const ROOT = path.join(__dirname, "..");
 const ASSETS = path.join(__dirname, "assets");
 const OUT = path.join(__dirname, "face_scan.pptx");
 const R = (f) => JSON.parse(fs.readFileSync(path.join(ROOT, f), "utf8"));
+const A = (f) => path.join(ASSETS, f);
 
 // ---- theme: one place for colours and fonts -------------------------------------------------------------
+// Dark deck: "background" = deep navy, "text" = white. Heading font Bahnschrift SemiBold ships with Windows 10/11;
+// on a machine without it PowerPoint substitutes another font (text may wrap differently).
 const THEME = {
-  name: "Face change",
-  headFontFace: "Cambria", bodyFontFace: "Calibri",
-  colors: { dk1: "16232B", lt1: "FFFFFF", dk2: "0F5A58", lt2: "EEF4F3",
-            accent1: "0F766E", accent2: "E8710A", accent3: "2166AC", accent4: "B2182B", accent5: "5B6770", accent6: "8FB8B4",
-            hlink: "0F766E", folHlink: "5B6770" },
+  name: "Face change dark",
+  headFontFace: "Bahnschrift SemiBold", bodyFontFace: "Segoe UI",
+  colors: { dk1: "FFFFFF", lt1: "050E33", dk2: "C4B5FD", lt2: "0C1F66",
+            accent1: "7C5CFA", accent2: "D946EF", accent3: "F472B6", accent4: "38BDF8", accent5: "C4B5FD", accent6: "2F4BD6",
+            hlink: "38BDF8", folHlink: "C4B5FD" },
 };
-const HEX = { teal: "0F766E", orange: "E8710A", grid: "D5E0DE", muted: "5B6770", ink: "16232B", tint: "EEF4F3" };
+const HEX = { sky: "38BDF8", pink: "F472B6", violet: "7C5CFA", fuchsia: "D946EF", lav: "C4B5FD", white: "FFFFFF",
+              edge: "2F4BD6", grid: "26358F", card: "0C1F66", navy: "050E33" };
 
 // ---- data from the result files -------------------------------------------------------------------------
 const sweep = R("results/noise_sweep/summary.json").pooled;                     // 5 heads, 60 bumps per height
@@ -41,24 +46,24 @@ pres.author = "Ahmed Belgacem";
 pres.theme = { headFontFace: THEME.headFontFace, bodyFontFace: THEME.bodyFontFace };
 const C = pres.SchemeColor;
 
-// ---- layouts ----------------------------------------------------------------------------------------------
+// ---- layouts (backgrounds are pictures made by make_assets.py: pptxgenjs has no gradient fills) -------------
 pres.defineSlideMaster({
-  title: "TITLE_DARK", background: { color: C.text1 },
+  title: "TITLE_DARK", background: { path: A("bg_title.png") },
   objects: [
-    { placeholder: { options: { name: "title", type: "title", x: 0.8, y: 1.6, w: 7.4, h: 1.9, fontSize: 46, bold: true, color: C.background1, align: "left", valign: "top" }, text: "" } },
-    { placeholder: { options: { name: "body", type: "body", x: 0.8, y: 3.75, w: 7.2, h: 1.1, fontSize: 22, color: C.background2, align: "left", valign: "top" }, text: "" } },
+    { placeholder: { options: { name: "title", type: "title", x: 0.8, y: 1.35, w: 5.9, h: 2.6, margin: 0, fontSize: 40, color: C.text1, align: "left", valign: "top" }, text: "" } },
+    { placeholder: { options: { name: "body", type: "body", x: 0.8, y: 3.6, w: 5.7, h: 1.2, margin: 0, fontSize: 20, color: C.accent5, align: "left", valign: "top" }, text: "" } },
   ],
 });
 pres.defineSlideMaster({
-  title: "CLOSE_DARK", background: { color: C.text1 },
+  title: "CLOSE_DARK", background: { path: A("bg_close.png") },
   objects: [
-    { placeholder: { options: { name: "title", type: "title", x: 0.8, y: 0.8, w: 11.7, h: 1.3, fontSize: 40, bold: true, color: C.background1, align: "left", valign: "middle" }, text: "" } },
+    { placeholder: { options: { name: "title", type: "title", x: 0.8, y: 0.8, w: 11.7, h: 1.3, margin: 0, fontSize: 40, color: C.text1, align: "left", valign: "middle" }, text: "" } },
   ],
 });
 pres.defineSlideMaster({
-  title: "CONTENT", background: { color: C.background1 },
+  title: "CONTENT", background: { path: A("bg_content.png") },
   objects: [
-    { placeholder: { options: { name: "title", type: "title", x: 0.7, y: 0.4, w: 11.9, h: 1.1, fontSize: 34, bold: true, color: C.text1, align: "left", valign: "middle" }, text: "" } },
+    { placeholder: { options: { name: "title", type: "title", x: 0.7, y: 0.62, w: 11.9, h: 0.95, margin: 0, fontSize: 32, color: C.text1, align: "left", valign: "middle" }, text: "" } },
     { text: { text: "Face change detection  |  student prototype  |  not a medical device",
               options: { x: 0.7, y: 7.02, w: 9, h: 0.3, fontSize: 11, color: C.accent5, margin: 0, align: "left" } } },
   ],
@@ -66,22 +71,32 @@ pres.defineSlideMaster({
 });
 
 // ---- small helpers ----------------------------------------------------------------------------------------
-const card = (s, name, x, y, w, h, fill = C.background2) =>
-  s.addShape(pres.ShapeType.roundRect, { x, y, w, h, rectRadius: 0.12, fill: { color: fill }, line: { color: HEX.grid, width: 0.75 }, objectName: name });
+const card = (s, name, x, y, w, h, fill = C.background2, line = HEX.edge) =>
+  s.addShape(pres.ShapeType.roundRect, { x, y, w, h, rectRadius: 0.12, fill: { color: fill }, line: { color: line, width: 0.75 }, objectName: name });
 const badge = (s, name, n, x, y, d = 0.62, fill = C.accent1) => {
   s.addShape(pres.ShapeType.ellipse, { x, y, w: d, h: d, fill: { color: fill }, line: { color: fill, width: 0.5 }, objectName: name + " circle" });
-  s.addText(String(n), { x, y, w: d, h: d, fontSize: 22, bold: true, color: C.background1, align: "center", valign: "middle", margin: 0, isTextBox: true, objectName: name + " number" });
+  s.addText(String(n), { x, y, w: d, h: d, fontSize: 22, bold: true, color: C.text1, align: "center", valign: "middle", margin: 0, isTextBox: true, objectName: name + " number" });
 };
 const text = (s, str, o) => s.addText(str, { isTextBox: true, margin: 0, valign: "top", color: C.text1, fontSize: 18, ...o });
-const credit = (s, str) => text(s, str, { x: 0.7, y: 6.68, w: 11.9, h: 0.3, fontSize: 11, color: C.accent5 });
+const label = (s, str) => text(s, str.toUpperCase(), { x: 0.7, y: 0.38, w: 8, h: 0.3, fontSize: 13, bold: true, color: C.accent5, charSpacing: 4 });
+const credit = (s, str, w = 11.9) => text(s, str, { x: 0.7, y: 6.68, w, h: 0.3, fontSize: 11, color: C.accent5 });
+const arrow = (s, name, x, y) => s.addShape(pres.ShapeType.rightArrow, { x, y, w: 0.26, h: 0.36, fill: { color: C.accent4 }, line: { color: C.accent4, width: 0.5 }, objectName: name });
 const chartBase = {
   catAxisLabelFontFace: "+mn-lt", valAxisLabelFontFace: "+mn-lt", legendFontFace: "+mn-lt", dataLabelFontFace: "+mn-lt", titleFontFace: "+mn-lt",
-  catAxisLabelFontSize: 14, valAxisLabelFontSize: 12, legendFontSize: 14, dataLabelFontSize: 14, titleFontSize: 16, titleColor: HEX.ink,
-  catAxisLabelColor: HEX.ink, valAxisLabelColor: HEX.muted, valGridLine: { color: HEX.grid, size: 0.5 }, catGridLine: { style: "none" },
+  catAxisLabelFontSize: 14, valAxisLabelFontSize: 12, legendFontSize: 14, dataLabelFontSize: 14, titleFontSize: 16, titleColor: HEX.white,
+  catAxisLabelColor: HEX.white, valAxisLabelColor: HEX.lav, legendColor: HEX.white, dataLabelColor: HEX.white,
+  valGridLine: { color: HEX.grid, size: 0.5 }, catGridLine: { style: "none" },
   showTitle: false, valAxisMinVal: 0, valAxisMaxVal: 112, valAxisMajorUnit: 25, valAxisLabelFormatCode: '0"%"',   // headroom for the labels
 };
 // chart titles are separate text boxes: a title inside the chart collided with the data labels at 100%
-const chartTitle = (s, str, x, w) => text(s, str, { x, y: 1.75, w, h: 0.4, fontSize: 17, bold: true, color: C.accent5 });
+const chartTitle = (s, str, x, w) => text(s, str, { x, y: 1.85, w, h: 0.4, fontSize: 17, bold: true, color: C.accent5 });
+// a row of three equal pictures with a caption under each (slides 2 and 5)
+const trio = (s, items) => items.forEach(([file, head, desc, alt], i) => {
+  const x = 0.7 + i * 4.1, d = 3.75;
+  s.addImage({ path: A(file), x, y: 1.8, w: d, h: d, objectName: alt });
+  text(s, head, { x, y: 5.65, w: d, h: 0.4, fontSize: 21, bold: true, fontFace: "+mj-lt" });
+  text(s, desc, { x, y: 6.07, w: d, h: 0.6, fontSize: 14, color: C.accent5 });
+});
 
 // =============================================================================================================
 // 1  Title
@@ -89,167 +104,218 @@ pres.addSection({ title: "Introduction" });
 let s = pres.addSlide({ masterName: "TITLE_DARK", sectionTitle: "Introduction" });
 s.addText("Spotting tiny changes in a 3D face scan", { placeholder: "title" });
 s.addText("A student prototype that shows where a face surface moved, and how sure it is", { placeholder: "body" });
-s.addShape(pres.ShapeType.roundRect, { x: 0.8, y: 5.1, w: 2.9, h: 0.46, rectRadius: 0.23, fill: { color: C.text1 }, line: { color: C.accent2, width: 1.5 }, objectName: "Not a medical device pill" });
-s.addText("Not a medical device", { x: 0.8, y: 5.1, w: 2.9, h: 0.46, fontSize: 15, bold: true, color: C.accent2, align: "center", valign: "middle", margin: 0, isTextBox: true, objectName: "Not a medical device text" });
-text(s, "Ahmed Belgacem  |  Applied IT  |  2026", { x: 0.8, y: 6.1, w: 6, h: 0.35, fontSize: 16, color: C.accent6 });
-card(s, "Heatmap card", 8.75, 0.7, 3.95, 6.1, C.background1);
-const frontH = 5.5, frontW = (frontH * 360) / 672;                                  // the picture keeps its own proportions
-s.addImage({ path: path.join(ASSETS, "heatmap_front.png"), x: 8.75 + (3.95 - frontW) / 2, y: 0.7 + (6.1 - frontH) / 2, w: frontW, h: frontH, objectName: "Heatmap, front view" });
-text(s, "Head scan: HUTUBS database (TU Berlin, CC BY 4.0). The change shown is simulated.", { x: 0.8, y: 6.95, w: 7.6, h: 0.3, fontSize: 11, color: C.accent6 });
-s.addNotes("About 30 seconds. Say: This project looks at two 3D scans of the same face, taken at different times, and shows where the surface moved. The red and blue spots on the right are the answer the tool gives: red means the surface moved outward, blue means inward. Say clearly that this is a student prototype, never a medical device, and that the change in this picture is simulated.");
+s.addShape(pres.ShapeType.roundRect, { x: 0.8, y: 5.5, w: 2.9, h: 0.46, rectRadius: 0.23, fill: { color: C.background1 }, line: { color: C.accent3, width: 1.5 }, objectName: "Not a medical device pill" });
+s.addText("Not a medical device", { x: 0.8, y: 5.5, w: 2.9, h: 0.46, fontSize: 15, bold: true, color: C.accent3, align: "center", valign: "middle", margin: 0, isTextBox: true, objectName: "Not a medical device text" });
+text(s, "Ahmed Belgacem  |  Applied IT  |  2026", { x: 0.8, y: 6.25, w: 6, h: 0.35, fontSize: 16, color: C.accent5 });
+card(s, "Head picture card", 7.0, 0.75, 5.8, 5.8, C.background2, HEX.violet);
+s.addImage({ path: A("head_points.png"), x: 7.1, y: 0.85, w: 5.6, h: 5.6, objectName: "Head as a cloud of points" });
+text(s, "Head scan: HUTUBS database (TU Berlin, CC BY 4.0). Every scan in this talk is simulated from it.", { x: 0.8, y: 6.95, w: 8, h: 0.3, fontSize: 11, color: C.accent5 });
+s.addNotes("About 30 seconds. Say: This project looks at two 3D scans of the same face, taken at different times, and shows where the surface moved. The picture on the right is what a 3D scan really is: thousands of measured points on the skin. Say clearly that this is a student prototype, never a medical device, and that every scan I show is simulated from a public head database.");
 
-// 2  The problem
+// 2  What is a 3D scan
 s = pres.addSlide({ masterName: "CONTENT", sectionTitle: "Introduction" });
+label(s, "Introduction");
+s.addText("What is a 3D scan?", { placeholder: "title" });
+trio(s, [["head_points.png", "1  Points", "A scanner measures many thousands of points on the skin.", "Head as points"],
+         ["head_wire.png", "2  Mesh", "Neighbouring points are joined into tiny triangles.", "Head as a wire mesh"],
+         ["head_shaded.png", "3  Surface", "Together the triangles form a smooth 3D surface we can measure.", "Head as a shaded surface"]]);
+credit(s, "Head: HUTUBS database (TU Berlin), CC BY 4.0, doi 10.14279/depositonce-8487.");
+s.addNotes("About 30 seconds. For anyone who has never seen one: a 3D scanner measures a cloud of points on the skin, like the left picture. Joining neighbouring points gives a mesh of small triangles, in the middle. Shaded, it looks like a head again. Everything in this project works on that surface. All lengths are in millimetres.");
+
+// 3  The problem
+s = pres.addSlide({ masterName: "CONTENT", sectionTitle: "Introduction" });
+label(s, "The problem");
 s.addText("Two scans of one face never match exactly", { placeholder: "title" });
-const reasons = [["The head is in a slightly different position", "Even a small turn or shift moves every point of the surface."],
-                 ["The scanner adds measurement noise", "Every point is a little off, and nobody knows by how much for a given scanner."],
+const reasons = [["The head is in a slightly different position", "Even a small turn or shift moves every point."],
+                 ["The scanner adds measurement noise", "Every point is a little off, by an unknown amount."],
                  ["The change we look for is tiny", "A few millimetres: about the thickness of a coin."]];
 reasons.forEach(([h, d], i) => {
-  const y = 1.85 + i * 1.55;
-  card(s, `Reason ${i + 1} card`, 0.7, y, 6.7, 1.35);
-  badge(s, `Reason ${i + 1}`, i + 1, 0.95, y + 0.37);
-  text(s, h, { x: 1.9, y: y + 0.2, w: 5.3, h: 0.45, fontSize: 20, bold: true });
-  text(s, d, { x: 1.9, y: y + 0.68, w: 5.3, h: 0.6, fontSize: 16, color: C.accent5 });
+  const y = 1.8 + i * 1.22;
+  card(s, `Reason ${i + 1} card`, 0.7, y, 6.7, 1.08);
+  badge(s, `Reason ${i + 1}`, i + 1, 0.95, y + 0.23, 0.62);
+  text(s, h, { x: 1.85, y: y + 0.14, w: 5.4, h: 0.4, fontSize: 18, bold: true });
+  text(s, d, { x: 1.85, y: y + 0.58, w: 5.4, h: 0.4, fontSize: 14, color: C.accent5 });
 });
-s.addShape(pres.ShapeType.roundRect, { x: 7.9, y: 1.85, w: 4.7, h: 4.45, rectRadius: 0.12, fill: { color: C.accent1 }, line: { color: C.accent1, width: 0.5 }, objectName: "Question card" });
-text(s, "The question", { x: 8.3, y: 2.2, w: 3.9, h: 0.4, fontSize: 16, bold: true, color: C.background2 });
-text(s, "Is a 2 mm difference a real change, or only noise?", { x: 8.3, y: 2.75, w: 3.9, h: 2.4, fontSize: 30, bold: true, color: C.background1, fontFace: "+mj-lt" });
-text(s, "This tool tries to answer, and to say how sure it is.", { x: 8.3, y: 5.2, w: 3.9, h: 0.8, fontSize: 16, color: C.background2 });
-s.addNotes("About 1 minute. Explain in plain words: if you scan a person twice, the two scans differ for boring reasons: the head is not in exactly the same position, and the scanner is never perfectly accurate. The change we want to find may be only a few millimetres. So the real question is not 'is there a difference', there always is, but 'is it bigger than the noise'. That one question drives the whole project.");
+s.addShape(pres.ShapeType.roundRect, { x: 0.7, y: 5.55, w: 6.7, h: 1.05, rectRadius: 0.12, fill: { color: C.accent1 }, line: { color: C.accent1, width: 0.5 }, objectName: "Question card" });
+text(s, "Is a 2 mm difference a real change, or only noise?", { x: 1.0, y: 5.55, w: 6.1, h: 1.05, fontSize: 22, bold: true, valign: "middle", fontFace: "+mj-lt" });
+s.addImage({ path: A("align_before.png"), x: 7.9, y: 1.75, w: 4.7, h: 4.7, objectName: "Two scans of one head, not lined up" });
+text(s, "The same head scanned twice (blue and pink): the points do not sit on each other.", { x: 7.9, y: 6.5, w: 4.7, h: 0.5, fontSize: 12, color: C.accent5 });
+s.addNotes("About 50 seconds. Explain in plain words: if you scan a person twice, the two scans differ for boring reasons. The head is not in exactly the same position, you can see the blue and the pink scan are shifted against each other. And the scanner is never perfectly accurate. The change we want to find may be only a few millimetres. So the real question is not 'is there a difference', there always is, but 'is it bigger than the noise'. That one question drives the whole project.");
 
-// 3  How it works
+// 4  How it works
 pres.addSection({ title: "Method" });
 s = pres.addSlide({ masterName: "CONTENT", sectionTitle: "Method" });
+label(s, "Method");
 s.addText("Four steps from two scans to an answer", { placeholder: "title" });
-const steps = [["Line up", "Match the two scans on parts that rarely change: the forehead and the ears."],
-               ["Measure", "For every point, how far did the surface move, outward or inward?"],
-               ["Judge", "Compare with the noise floor: the biggest change we see when nothing changed."],
-               ["Report", "A colour map, a PDF, and a plain-English summary."]];
-steps.forEach(([h, d], i) => {
+const steps = [["icon_align.png", "Line up", "Match the two scans on parts that rarely change: the forehead and the ears."],
+               ["icon_measure.png", "Measure", "For every point, how far did the surface move, outward or inward?"],
+               ["icon_judge.png", "Judge", "Compare with the noise floor: the biggest change we see when nothing changed."],
+               ["icon_report.png", "Report", "A colour map, a PDF, and a plain-English summary."]];
+steps.forEach(([icon, h, d], i) => {
   const x = 0.7 + i * 3.05;
-  card(s, `Step ${i + 1} card`, x, 1.95, 2.75, 3.75);
-  badge(s, `Step ${i + 1}`, i + 1, x + 0.25, 2.2, 0.7, i === 2 ? C.accent2 : C.accent1);
-  text(s, h, { x: x + 0.25, y: 3.15, w: 2.3, h: 0.5, fontSize: 26, bold: true, fontFace: "+mj-lt" });
-  text(s, d, { x: x + 0.25, y: 3.8, w: 2.3, h: 1.8, fontSize: 18, color: C.accent5 });
-  if (i < 3) s.addShape(pres.ShapeType.rightArrow, { x: x + 2.78, y: 3.65, w: 0.24, h: 0.34, fill: { color: C.accent1 }, line: { color: C.accent1, width: 0.5 }, objectName: `Arrow ${i + 1}` });
+  card(s, `Step ${i + 1} card`, x, 1.85, 2.75, 4.15);
+  s.addImage({ path: A(icon), x: x + 0.25, y: 2.05, w: 1.0, h: 1.0, objectName: `Step ${i + 1} icon` });
+  text(s, `STEP ${i + 1}`, { x: x + 0.25, y: 3.25, w: 2.3, h: 0.3, fontSize: 12, bold: true, color: C.accent3, charSpacing: 3 });
+  text(s, h, { x: x + 0.25, y: 3.55, w: 2.3, h: 0.5, fontSize: 26, bold: true, fontFace: "+mj-lt" });
+  text(s, d, { x: x + 0.25, y: 4.2, w: 2.3, h: 1.7, fontSize: 16, color: C.accent5 });
+  if (i < 3) arrow(s, `Arrow ${i + 1}`, x + 2.77, 3.75);
 });
-text(s, "Step 3 is the one that makes the difference: it stops us from calling noise a change.", { x: 0.7, y: 6.0, w: 11.9, h: 0.5, fontSize: 20, bold: true, color: C.accent2 });
-s.addNotes("About 1 minute. Walk through the four cards. One: line up the two scans, using the forehead and ears because they hardly change. Two: for every point on the surface, measure how far it moved, outward or inward. Three, the important one: compare each result with the noise floor. The noise floor is the biggest 'change' the tool finds when we deliberately compare a scan with a copy of itself where nothing changed. Anything smaller than that cannot be trusted. Four: produce the colour map, a PDF report and a short summary in plain English.");
+text(s, "Step 3 is the one that makes the difference: it stops us from calling noise a change.", { x: 0.7, y: 6.3, w: 11.9, h: 0.5, fontSize: 20, bold: true, color: C.accent3 });
+s.addNotes("About 40 seconds. Walk through the four cards. One: line up the two scans, using the forehead and ears because they hardly change. Two: for every point on the surface, measure how far it moved, outward or inward. Three, the important one: compare each result with the noise floor. Four: produce the colour map, a PDF report and a short summary in plain English. The next three slides show steps one to three.");
 
-// 4  The heatmap
+// 5  Step 1: line up
 s = pres.addSlide({ masterName: "CONTENT", sectionTitle: "Method" });
-s.addText("The result: a colour map of where the surface moved", { placeholder: "title" });
-const hmW = 8.9, hmH = (hmW * 690) / 1612;
-s.addImage({ path: path.join(ASSETS, "heatmap_full.png"), x: 0.7, y: 1.9, w: hmW, h: hmH, objectName: "Heatmap, three views" });
-text(s, "A real head scan with a simulated change: red = moved outward, blue = moved inward.", { x: 0.7, y: 1.9 + hmH + 0.15, w: hmW, h: 0.6, fontSize: 15, color: C.accent5 });
-[[ALIGN.rotation_deg + "°", "alignment error when we undo a known head movement"], [ALIGN.point_mm + " mm", "average point error after lining up"]].forEach(([n, d], i) => {
-  const y = 1.9 + i * 2.15;
-  card(s, `Stat ${i + 1} card`, 9.95, y, 2.65, 1.95);
-  text(s, n, { x: 10.15, y: y + 0.2, w: 2.3, h: 0.8, fontSize: 40, bold: true, color: C.accent1, fontFace: "+mj-lt" });
-  text(s, d, { x: 10.15, y: y + 1.0, w: 2.3, h: 0.85, fontSize: 14, color: C.accent5 });
+label(s, "Step 1");
+s.addText("Line up the two scans", { placeholder: "title" });
+trio(s, [["stable_regions.png", "Use what stays put", "Pink: forehead and ears. They hardly change, so we match on them.", "Stable regions of the head"],
+         ["align_before.png", "Before", "Blue and pink are the same head, a little shifted and turned.", "Before alignment"],
+         ["align_after.png", "After", `Lined up. Test with a known movement: off by only ${ALIGN.rotation_deg}° and ${ALIGN.point_mm} mm.`, "After alignment"]]);
+arrow(s, "Before to after arrow", 8.55, 3.5);
+credit(s, "Head: HUTUBS database (TU Berlin), CC BY 4.0. The movement in the test is simulated.");
+s.addNotes("About 50 seconds. Step one is lining up. We do not line up on the whole face, because the thing we look for could be on the face and would get hidden. We use the forehead and ears, shown in pink, which hardly change. Middle picture: two scans of one head, shifted against each other. Right: after lining up they sit on each other. How good is it? We move a scan by a known amount, ask the tool to undo it, and check: it is off by about a twentieth of a degree and a tenth of a millimetre.");
+
+// 6  Step 2: the heatmap
+s = pres.addSlide({ masterName: "CONTENT", sectionTitle: "Method" });
+label(s, "Step 2");
+s.addText("A colour map of where the surface moved", { placeholder: "title" });
+const hmW = 7.9, hmH = (hmW * 690) / 1612;
+card(s, "Heatmap card", 0.7, 1.8, hmW + 0.3, hmH + 0.3, HEX.white, HEX.violet);
+s.addImage({ path: A("heatmap_full.png"), x: 0.85, y: 1.95, w: hmW, h: hmH, objectName: "Heatmap, three views" });
+[["Red", "moved outward", "E5484D"], ["Blue", "moved inward", "3B82F6"], ["Pale", "no change", "D8DCE8"]].forEach(([n, d, col], i) => {
+  const x = 0.7 + i * 2.75;
+  card(s, `Legend ${i + 1} card`, x, 5.5, 2.6, 0.9);
+  s.addShape(pres.ShapeType.ellipse, { x: x + 0.2, y: 5.8, w: 0.3, h: 0.3, fill: { color: col }, line: { color: col, width: 0.5 }, objectName: `Legend ${i + 1} dot` });
+  text(s, n, { x: x + 0.7, y: 5.62, w: 1.8, h: 0.35, fontSize: 18, bold: true });
+  text(s, d, { x: x + 0.7, y: 5.98, w: 1.8, h: 0.35, fontSize: 14, color: C.accent5 });
 });
-credit(s, "Head scan: HUTUBS database (TU Berlin), CC BY 4.0, doi 10.14279/depositonce-8487. The change is simulated.");
-s.addNotes("About 1 minute. This is what the tool produces. Three views of the same head: the right side, the front and the left side. Almost the whole surface is pale, which means no change. The red spot is a swelling we added on one cheek, the blue spot a dent on the other. The two numbers on the right show how well step one works: we move a scan by a known amount, ask the tool to undo it, and check how close it gets. It is off by less than a tenth of a degree and a tenth of a millimetre.");
+card(s, "Viewer card", 9.1, 1.8, 3.5, 4.6, HEX.white, HEX.violet);
+const vH = 4.3, vW = (vH * 610) / 796;
+s.addImage({ path: A("viewer_hutubs.png"), x: 9.1 + (3.5 - vW) / 2, y: 1.95, w: vW, h: vH, objectName: "3D viewer window" });
+text(s, "The 3D viewer: turn the head and switch views.", { x: 9.1, y: 6.45, w: 3.5, h: 0.5, fontSize: 12, color: C.accent5, align: "center" });
+credit(s, "Head scan: HUTUBS (TU Berlin), CC BY 4.0. The change is simulated.", 8.2);
+s.addNotes("About 50 seconds. This is what the tool produces. Three views of the same head: the right side, the front and the left side. Red means the surface moved outward, blue inward, pale means no change. Almost the whole head is pale. The red spot is a swelling we added on one cheek, the blue spot a dent on the other. On the right is the 3D viewer I built with Open3D: you can turn the head around and switch between views. The two small balls mark where the tool says the changes are.");
 
-// 5  Known bumps
+// 7  Step 3: noise floor
 s = pres.addSlide({ masterName: "CONTENT", sectionTitle: "Method" });
+label(s, "Step 3");
+s.addText("Is it a real change, or only noise?", { placeholder: "title" });
+const npW = 11.9, npH = (npW * 740) / 2680;
+s.addImage({ path: A("noise_profile.png"), x: 0.7, y: 1.75, w: npW, h: npH * 0.8, sizing: { type: "crop", x: 0, y: 0, w: npW, h: npH * 0.8 }, objectName: "A 2 mm bump with no noise and two kinds of noise" });
+card(s, "Noise floor card", 0.7, 4.85, 5.85, 1.75);
+text(s, "The noise floor", { x: 0.95, y: 5.02, w: 5.4, h: 0.4, fontSize: 19, bold: true, color: C.accent3 });
+text(s, "Compare a scan with a copy where nothing changed. The biggest “change” it shows is the floor.", { x: 0.95, y: 5.5, w: 5.4, h: 1.0, fontSize: 17 });
+card(s, "Rule card", 6.75, 4.85, 5.85, 1.75);
+text(s, "The rule", { x: 7.0, y: 5.02, w: 5.4, h: 0.4, fontSize: 19, bold: true, color: C.accent4 });
+text(s, "A change smaller than the noise floor is not reported as real.", { x: 7.0, y: 5.5, w: 5.4, h: 1.0, fontSize: 17 });
+s.addNotes("About 1 minute. Imagine a line across the cheek. On the left, a perfect scan: the 2 millimetre bump is easy to see. Real scanners add noise. In the middle, noise where every point is wrong on its own: if you average over a patch, the errors cancel and the bump is still visible. On the right, noise where neighbouring points are wrong together, like a slow wave: averaging cannot remove it, and the bump is hidden or a false bump appears. That is why the tool measures a noise floor: compare a scan with a copy where nothing changed, and the biggest change it finds is the floor. Smaller than that is not reported as real. The curves here are drawn for explanation, not measured data.");
+
+// 8  Known bumps
+s = pres.addSlide({ masterName: "CONTENT", sectionTitle: "Method" });
+label(s, "Testing");
 s.addText("How we test it: bumps of a known size", { placeholder: "title" });
-chartTitle(s, "Share of bumps found, by bump height", 0.7, 6.6);
+card(s, "Chart card", 0.7, 1.8, 6.9, 4.75);
+chartTitle(s, "Share of bumps found, by bump height", 0.95, 6.4);
 s.addChart(pres.charts.BAR, [{ name: "Bumps found", labels: ["1 mm", "2 mm", "3 mm", "5 mm"], values: ["1", "2", "3", "5"].map((h) => found("independent:0.3", h)) }],
-  { ...chartBase, x: 0.7, y: 2.2, w: 6.6, h: 4.3, barDir: "col", chartColors: [HEX.teal], barGapWidthPct: 60,
+  { ...chartBase, x: 0.85, y: 2.3, w: 6.6, h: 4.15, barDir: "col", chartColors: [HEX.sky], barGapWidthPct: 60,
     showValue: true, dataLabelPosition: "outEnd", dataLabelFormatCode: '0"%"', showLegend: false, objectName: "Bumps found chart" });
 const bullets = [["Press", "a smooth bump of 1, 2, 3 or 5 mm into a head, at four places"], ["Disturb", "add scanner noise and a random head movement"], ["Check", "does the tool find it, in the right place, in the right direction?"]];
 bullets.forEach(([h, d], i) => {
   const y = 1.95 + i * 1.5;
-  badge(s, `Test ${i + 1}`, i + 1, 7.8, y + 0.05, 0.55);
-  text(s, h, { x: 8.55, y, w: 4.0, h: 0.4, fontSize: 20, bold: true });
-  text(s, d, { x: 8.55, y: y + 0.42, w: 4.0, h: 0.9, fontSize: 16, color: C.accent5 });
+  badge(s, `Test ${i + 1}`, i + 1, 8.0, y + 0.05, 0.55);
+  text(s, h, { x: 8.75, y, w: 3.85, h: 0.4, fontSize: 20, bold: true });
+  text(s, d, { x: 8.75, y: y + 0.42, w: 3.85, h: 0.9, fontSize: 15, color: C.accent5 });
 });
 credit(s, `Five heads, ${sweep["independent:0.3"].n["1"]} bumps per height, simulated noise of 0.3 mm per point. 1 mm bumps: ${sweep["independent:0.3"].found["1"]} of ${sweep["independent:0.3"].n["1"]} found.`);
-s.addNotes("About 1 minute. How do we know the tool works? We cannot ask a patient to grow a bump, so we make one on the computer. We press a smooth bump of known size, 1 to 5 millimetres, into a head, add scanner noise and a random head movement, and see whether the tool finds it where it should be. From 2 millimetres up it found every bump; for 1 millimetre it found nearly all. But careful: this assumes a particular, fairly gentle kind of noise. The next slide shows what happens when the noise is different.");
+s.addNotes("About 50 seconds. How do we know the tool works? We cannot ask a person to grow a bump, so we make one on the computer. We press a smooth bump of known size, 1 to 5 millimetres, into a head, add scanner noise and a random head movement, and see whether the tool finds it where it should be. From 2 millimetres up it found every bump; for 1 millimetre it found nearly all. But careful: this assumes the gentle kind of noise from the last slide, on every point separately. The next slide shows what happens with the other kind.");
 
-// 6  The honest slide
+// 9  The honest slide
 pres.addSection({ title: "Honesty and AI" });
 s = pres.addSlide({ masterName: "CONTENT", sectionTitle: "Honesty and AI" });
+label(s, "Honesty");
 s.addText("The honest part: it depends on the kind of noise", { placeholder: "title" });
 const levels = ["0.3", "0.6", "1"];
-chartTitle(s, "Share of 1 mm bumps found, as scanner noise grows", 0.7, 7.2);
+card(s, "Chart card", 0.7, 1.8, 7.5, 4.75);
+chartTitle(s, "Share of 1 mm bumps found, as scanner noise grows", 0.95, 7.0);
 s.addChart(pres.charts.LINE, [
   { name: "Every point has its own noise", labels: levels.map((l) => Number(l).toFixed(1)), values: levels.map((l) => found("independent:" + l, "1")) },
   { name: "Neighbouring points move together", labels: levels.map((l) => Number(l).toFixed(1)), values: levels.map((l) => found("smooth:" + l, "1")) }],
-  { ...chartBase, x: 0.7, y: 2.2, w: 7.2, h: 4.3, chartColors: [HEX.teal, HEX.orange], lineSize: 3, lineDataSymbolSize: 10,
+  { ...chartBase, x: 0.85, y: 2.3, w: 7.2, h: 4.15, chartColors: [HEX.sky, HEX.pink], lineSize: 3, lineDataSymbolSize: 10,
     showValue: true, dataLabelPosition: "t", dataLabelFormatCode: '0"%"', showLegend: true, legendPos: "b",
-    showCatAxisTitle: true, catAxisTitle: "Noise of the scanner (mm of error per point)", catAxisTitleFontFace: "+mn-lt", catAxisTitleFontSize: 13, catAxisTitleColor: HEX.muted,
+    showCatAxisTitle: true, catAxisTitle: "Noise of the scanner (mm of error per point)", catAxisTitleFontFace: "+mn-lt", catAxisTitleFontSize: 13, catAxisTitleColor: HEX.lav,
     objectName: "Noise chart" });
-card(s, "Message card", 8.3, 1.85, 4.3, 4.65);
-text(s, "3×", { x: 8.6, y: 2.05, w: 3.7, h: 1.0, fontSize: 60, bold: true, color: C.accent2, fontFace: "+mj-lt" });
-text(s, "higher noise floor when the noise is smooth: neighbouring points move together.", { x: 8.6, y: 3.1, w: 3.7, h: 1.4, fontSize: 19 });
-text(s, "We do not know which kind a real scanner has. So we show both, and say so.", { x: 8.6, y: 4.65, w: 3.7, h: 1.6, fontSize: 19, bold: true, color: C.accent1 });
+card(s, "Message card", 8.5, 1.8, 4.1, 4.75);
+text(s, "3×", { x: 8.8, y: 1.95, w: 3.5, h: 1.0, fontSize: 60, bold: true, color: C.accent3, fontFace: "+mj-lt" });
+text(s, "higher noise floor when the noise is smooth: neighbouring points move together.", { x: 8.8, y: 3.05, w: 3.5, h: 1.4, fontSize: 18 });
+text(s, "We do not know which kind a real scanner has. So we show both, and say so.", { x: 8.8, y: 4.6, w: 3.5, h: 1.8, fontSize: 18, bold: true, color: C.accent4 });
 credit(s, "Simulated noise on five heads. The noise floor is the biggest false change seen when nothing changed.");
-s.addNotes("About 1 minute, and the most important slide for honesty. The teal line is the gentle kind of noise from the last slide: with more noise the tool finds fewer 1 millimetre bumps. The orange line is a harder kind, where neighbouring points are wrong together, like a slow wave. It is about three times worse: even weak noise of that kind hides most 1 millimetre changes. Real scanners are probably somewhere between. We have no real scans, so we cannot say where. What we can say is: this is the range, and a change smaller than the noise floor should not be reported as real.");
+s.addNotes("About 1 minute, and the most important slide for honesty. The blue line is the gentle kind of noise from the last slide: with more noise the tool finds fewer 1 millimetre bumps. The pink line is the harder kind, where neighbouring points are wrong together, like a slow wave. It is much worse: even weak noise of that kind hides most 1 millimetre changes, and the noise floor is about three times higher. Real scanners are probably somewhere between. We have no real scans, so we cannot say where. What we can say is: this is the range, and a change smaller than the noise floor should not be reported as real.");
 
-// 7  Learned methods vs simple
+// 10  Learned methods vs simple
 s = pres.addSlide({ masterName: "CONTENT", sectionTitle: "Honesty and AI" });
+label(s, "Honesty");
 s.addText("Smarter methods? On 58 heads the simple one won", { placeholder: "title" });
 const tasks = ["Finding 1 mm bumps", "Naming the type of change", "Judging scan quality"];
-chartTitle(s, "Correct answers, same simulated scans, same questions", 0.7, 8.0);
+card(s, "Chart card", 0.7, 1.8, 8.3, 4.75);
+chartTitle(s, "Correct answers, same simulated scans, same questions", 0.95, 7.8);
 s.addChart(pres.charts.BAR, [
   { name: "Simple method (a rule we wrote)", labels: tasks, values: [anomalyShare((r) => r.baseline), ctShare("rule"), qlShare("rules")] },
   { name: "Learned neural network", labels: tasks, values: [anomalyShare((r) => r.autoencoder), ctShare("learned"), qlShare("learned")] }],
-  { ...chartBase, x: 0.7, y: 2.2, w: 8.0, h: 4.3, barDir: "col", chartColors: [HEX.teal, HEX.orange], barGapWidthPct: 45,
+  { ...chartBase, x: 0.85, y: 2.3, w: 8.0, h: 4.15, barDir: "col", chartColors: [HEX.sky, HEX.pink], barGapWidthPct: 45,
     showValue: true, dataLabelPosition: "outEnd", dataLabelFormatCode: '0"%"', showLegend: true, legendPos: "b", objectName: "Simple vs learned chart" });
-card(s, "Lesson card", 9.1, 1.85, 3.5, 4.6);
-text(s, "The lesson", { x: 9.4, y: 2.1, w: 3.0, h: 0.4, fontSize: 16, bold: true, color: C.accent5 });
-text(s, "A clear rule beat the learned model, or tied it. We kept the rule.", { x: 9.4, y: 2.6, w: 3.0, h: 2.0, fontSize: 22, bold: true, color: C.accent1, fontFace: "+mj-lt" });
-text(s, "Each head was tested by a network that never saw it.", { x: 9.4, y: 4.75, w: 3.0, h: 1.4, fontSize: 15, color: C.accent5 });
+card(s, "Lesson card", 9.3, 1.8, 3.3, 4.75);
+text(s, "The lesson", { x: 9.55, y: 2.0, w: 2.9, h: 0.4, fontSize: 16, bold: true, color: C.accent5 });
+text(s, "A clear rule beat the learned model, or tied it. We kept the rule.", { x: 9.55, y: 2.5, w: 2.8, h: 2.2, fontSize: 21, bold: true, color: C.accent3, fontFace: "+mj-lt" });
+text(s, "Each head was tested by a network that never saw it.", { x: 9.55, y: 4.85, w: 2.8, h: 1.5, fontSize: 14, color: C.accent5 });
 credit(s, "Simulated scans: 3 own heads and 55 HUTUBS heads. A tuned network might do better; ours was not tuned.");
-s.addNotes("About 1 minute. We also tried learning-based methods, small neural networks, for three jobs: finding very small bumps, naming the type of change, and judging scan quality. We compared each with a simple rule we wrote ourselves, on the same simulated scans, using 58 different heads, and testing every head with a network that had never seen it. The simple rule won or tied every time. For very small bumps the network was far worse. We did not tune the networks, so I do not claim networks are bad in general; only that here, the clear rule is the better choice, and it can be explained.");
+s.addNotes("About 50 seconds. We also tried learning-based methods, small neural networks, for three jobs: finding very small bumps, naming the type of change, and judging scan quality. We compared each with a simple rule we wrote ourselves, on the same simulated scans, using 58 different heads, and testing every head with a network that had never seen it. The simple rule won or tied every time. For very small bumps the network was far worse. We did not tune the networks, so I do not claim networks are bad in general; only that here, the clear rule is the better choice, and it can be explained.");
 
-// 8  AI writes, checked
+// 11  AI writes, checked
 s = pres.addSlide({ masterName: "CONTENT", sectionTitle: "Honesty and AI" });
+label(s, "AI in the report");
 s.addText("An AI writes the summary, and its words are checked", { placeholder: "title" });
 const flow = [["Numbers", "the measured results"], ["AI writes", "one short paragraph"], ["Checks", "every number and every claim must match"], ["Final text", "the AI's text if it passes, otherwise a fixed sentence"]];
 flow.forEach(([h, d], i) => {
   const x = 0.7 + i * 3.05;
-  card(s, `Flow ${i + 1} card`, x, 1.9, 2.75, 2.1, i === 2 ? C.accent1 : C.background2);
-  text(s, h, { x: x + 0.2, y: 2.1, w: 2.35, h: 0.5, fontSize: 22, bold: true, color: i === 2 ? C.background1 : C.text1, fontFace: "+mj-lt" });
-  text(s, d, { x: x + 0.2, y: 2.75, w: 2.35, h: 1.15, fontSize: 17, color: i === 2 ? C.background2 : C.accent5 });
-  if (i < 3) s.addShape(pres.ShapeType.rightArrow, { x: x + 2.78, y: 2.8, w: 0.24, h: 0.34, fill: { color: C.accent1 }, line: { color: C.accent1, width: 0.5 }, objectName: `Flow arrow ${i + 1}` });
+  card(s, `Flow ${i + 1} card`, x, 1.85, 2.75, 2.1, i === 2 ? C.accent1 : C.background2, i === 2 ? HEX.violet : HEX.edge);
+  text(s, h, { x: x + 0.2, y: 2.05, w: 2.35, h: 0.5, fontSize: 22, bold: true, fontFace: "+mj-lt" });
+  text(s, d, { x: x + 0.2, y: 2.7, w: 2.35, h: 1.15, fontSize: 16, color: i === 2 ? C.text1 : C.accent5 });
+  if (i < 3) arrow(s, `Flow arrow ${i + 1}`, x + 2.77, 2.75);
 });
-card(s, "Example card", 0.7, 4.4, 7.5, 2.1);
-text(s, "A real example", { x: 1.0, y: 4.6, w: 6.9, h: 0.4, fontSize: 16, bold: true, color: C.accent2 });
-text(s, "The AI called a 2.5 mm change “within the noise”. It was above the noise floor. The check caught it and the fixed sentence was used instead.", { x: 1.0, y: 5.05, w: 6.9, h: 1.3, fontSize: 20 });
-card(s, "Privacy card", 8.55, 4.4, 4.05, 2.1);
-text(s, "Privacy", { x: 8.85, y: 4.6, w: 3.5, h: 0.4, fontSize: 16, bold: true, color: C.accent1 });
-text(s, "Only numbers are sent, never a scan or an image. A model on this computer is the backup.", { x: 8.85, y: 5.05, w: 3.5, h: 1.3, fontSize: 17 });
+card(s, "Example card", 0.7, 4.3, 7.5, 2.3);
+text(s, "A real example", { x: 1.0, y: 4.5, w: 6.9, h: 0.4, fontSize: 16, bold: true, color: C.accent3 });
+text(s, "The AI called a 2.5 mm change “within the noise”. It was above the noise floor. The check caught it and the fixed sentence was used instead.", { x: 1.0, y: 4.95, w: 6.9, h: 1.5, fontSize: 19 });
+card(s, "Privacy card", 8.55, 4.3, 4.05, 2.3);
+text(s, "Privacy", { x: 8.85, y: 4.5, w: 3.5, h: 0.4, fontSize: 16, bold: true, color: C.accent4 });
+text(s, "Only numbers are sent, never a scan or an image. A model on this computer is the backup.", { x: 8.85, y: 4.95, w: 3.5, h: 1.5, fontSize: 16 });
 s.addNotes("About 1 minute. The report contains one short paragraph in plain English, and an AI language model can write it from the measured numbers. But AI can be wrong, so we do not trust it. Every number in its text must match a measured number, and every claim of the type 'above the noise' or 'within the noise' must match the measurement. It must also not use words like diagnosis. If anything fails, the report uses a fixed sentence instead and says why. The example is real: the AI called a 2.5 millimetre change 'within the noise' when it was above it, and the check threw the text out. Only numbers ever leave the computer, never scans or images, and a model on this laptop is the backup.");
 
-// 9  Demo
+// 12  Demo
 pres.addSection({ title: "Demo and close" });
 s = pres.addSlide({ masterName: "CONTENT", sectionTitle: "Demo and close" });
+label(s, "Demo");
 s.addText("Demo: a simulated scan session", { placeholder: "title" });
 const imgW = 5.95;                                                                  // the two crops have different heights
-[["good", "Good scanner", "Both changes found at the right cheeks: 2.5 and 1.6 mm (hidden truth: 3 and 2 mm).", C.accent1, 342],
- ["poor", "Poor scanner", "One change is reported far from where it really is. Only the revealed truth shows it.", C.accent2, 386]].forEach(([k, h, d, col, px], i) => {
+[["good", "Good scanner", "Both changes found at the right cheeks: 2.5 and 1.6 mm (hidden truth: 3 and 2 mm).", C.accent4, 342],
+ ["poor", "Poor scanner", "One change is reported far from where it really is. Only the revealed truth shows it.", C.accent3, 386]].forEach(([k, h, d, col, px], i) => {
   const x = 0.7 + i * 6.2;
   text(s, h, { x, y: 1.65, w: imgW, h: 0.45, fontSize: 22, bold: true, color: col, fontFace: "+mj-lt" });
-  s.addImage({ path: path.join(ASSETS, `${k}_crop.png`), x, y: 2.2, w: imgW, h: (imgW * px) / 778, objectName: `${h} result` });
+  s.addImage({ path: A(`${k}_crop.png`), x, y: 2.2, w: imgW, h: (imgW * px) / 778, objectName: `${h} result` });
   text(s, d, { x, y: 5.3, w: imgW, h: 0.7, fontSize: 16 });
 });
-card(s, "Batch card", 0.7, 6.1, 11.9, 0.7, C.accent1);
-text(s, "Poor scanner, 9 test sessions: 5 of 10 changes reported above the noise floor were in the wrong place.", { x: 1.0, y: 6.1, w: 11.3, h: 0.7, fontSize: 18, bold: true, color: C.background1, valign: "middle" });
+card(s, "Batch card", 0.7, 6.1, 11.9, 0.7, C.accent1, HEX.violet);
+text(s, "Poor scanner, 9 test sessions: 5 of 10 changes reported above the noise floor were in the wrong place.", { x: 1.0, y: 6.1, w: 11.3, h: 0.7, fontSize: 16, bold: true, valign: "middle" });
 s.addNotes("About 1.5 minutes. Switch to the live window if time allows. The button 'Simulated scan session' makes two separate scan files from a head, the way a scanner would, with a hidden change in the second. Press it with 'good scanner' first: the tool finds both changes near the right cheeks and shows the hidden truth next to its answer. Then 'poor scanner': the tool reports a change above its own noise floor, but far from where the real dent is. This is the point of the demo: a noisy scanner can fool the method, and only because this is a simulation can we see it. In a test of 27 sessions, 9 of them with the poor scanner, 5 of the 10 changes reported above the noise floor were in the wrong place. If the live demo fails, these two pictures are the backup.");
 
-// 10 Limits and next
+// 13  Limits and next
 s = pres.addSlide({ masterName: "CLOSE_DARK", sectionTitle: "Demo and close" });
 s.addText("What this is, and what comes next", { placeholder: "title" });
-card(s, "Is card", 0.8, 2.5, 5.7, 3.4, C.accent1);
-text(s, "What it is", { x: 1.15, y: 2.8, w: 5.0, h: 0.4, fontSize: 17, bold: true, color: C.background2 });
-text(s, "A visualisation prototype. All scans are simulated. It does not diagnose, and the AI never claims a diagnosis.", { x: 1.15, y: 3.4, w: 5.0, h: 2.3, fontSize: 24, color: C.background1 });
-card(s, "Next card", 6.85, 2.5, 5.7, 3.4, C.accent2);
-text(s, "Next step", { x: 7.2, y: 2.8, w: 5.0, h: 0.4, fontSize: 17, bold: true, color: C.background1 });
-text(s, "Scan one real person twice and measure the real noise floor. Then we know which row of the noise chart applies.", { x: 7.2, y: 3.4, w: 5.0, h: 2.3, fontSize: 24, color: C.background1 });
-text(s, "Head data: HUTUBS database, Brinkmann et al. (2019), CC BY 4.0, doi 10.14279/depositonce-8487.", { x: 0.8, y: 6.5, w: 11.7, h: 0.3, fontSize: 13, color: C.accent6 });
+card(s, "Is card", 0.8, 2.5, 5.7, 3.4, C.accent1, HEX.violet);
+text(s, "What it is", { x: 1.15, y: 2.8, w: 5.0, h: 0.4, fontSize: 17, bold: true, color: C.text1 });
+text(s, "A visualisation prototype. All scans are simulated. It does not diagnose, and the AI never claims a diagnosis.", { x: 1.15, y: 3.4, w: 5.0, h: 2.3, fontSize: 24 });
+card(s, "Next card", 6.85, 2.5, 5.7, 3.4, C.accent2, HEX.fuchsia);
+text(s, "Next step", { x: 7.2, y: 2.8, w: 5.0, h: 0.4, fontSize: 17, bold: true, color: C.text1 });
+text(s, "Scan one real person twice and measure the real noise floor. Then we know which line of the noise chart applies.", { x: 7.2, y: 3.4, w: 5.0, h: 2.3, fontSize: 24 });
+text(s, "Head data: HUTUBS database, Brinkmann et al. (2019), CC BY 4.0, doi 10.14279/depositonce-8487.", { x: 0.8, y: 6.5, w: 11.7, h: 0.3, fontSize: 13, color: C.accent5 });
 s.addNotes("About 1 minute. Close honestly. This is a visualisation and tracking prototype. Every scan in it is simulated, because no real repeat scans were available. It does not diagnose anything, and the AI part never claims to. The most useful next step is simple: scan one real person twice, minutes apart, and measure the real noise floor. That tells us which line of the noise chart is the real one. Credit the head data: HUTUBS, TU Berlin, CC BY 4.0. Then take questions.");
 
 (async () => {
