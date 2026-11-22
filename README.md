@@ -793,7 +793,7 @@ about 900 pixels high the bottom (the "why" line of the checks) can be cut off. 
 shell: it is covered by tests of its helpers, of the dashboard and image widgets and a smoke test of the
 button states, not by click-by-click tests.
 
-## Presentation (13 slides, about 10 minutes)
+## Presentation (14 slides, about 10 minutes)
 
 A dark navy/violet/pink deck for a non-expert audience. Two scripts make it, in this order:
 

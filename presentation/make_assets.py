@@ -123,6 +123,34 @@ def make_icon(kind, S=256):
         d.rounded_rectangle(s(76, 56, 180, 200), radius=12 * SS, outline="white", width=W)
         for y, x2 in ((98, 152), (128, 152), (158, 124)):
             d.line(s(98, y, x2, y), fill="white", width=W - 3 * SS)
+    elif kind == "medical":                                                            # a plus sign
+        d.rounded_rectangle(s(108, 62, 148, 194), radius=8 * SS, fill="white")
+        d.rounded_rectangle(s(62, 108, 194, 148), radius=8 * SS, fill="white")
+    elif kind == "dental":                                                             # a tooth: two bumps on top, two roots
+        tooth = [(84, 90), (96, 70), (116, 68), (128, 80), (140, 68), (160, 70), (172, 90), (172, 112), (164, 134), (160, 186),
+                 (148, 196), (138, 160), (128, 150), (118, 160), (108, 196), (96, 186), (92, 134), (84, 112)]
+        d.polygon(s(*[v for p in tooth for v in p]), fill="white")
+        d.line(s(*[v for p in tooth + tooth[:1] for v in p]), fill="white", width=6 * SS, joint="curve")   # rounds the corners a little
+    elif kind == "cosmetic":                                                           # a sparkle
+        d.polygon(s(128, 54, 142, 114, 202, 128, 142, 142, 128, 202, 114, 142, 54, 128, 114, 114), fill="white")
+        d.polygon(s(190, 52, 196, 72, 216, 78, 196, 84, 190, 104, 184, 84, 164, 78, 184, 72), fill="white")
+    elif kind == "sport":                                                              # a dumbbell
+        d.line(s(84, 128, 172, 128), fill="white", width=W + 2 * SS)
+        for x0, x1 in ((62, 86), (170, 194)):
+            d.rounded_rectangle(s(x0, 88, x1, 168), radius=6 * SS, fill="white")
+        for x0, x1 in ((46, 62), (194, 210)):
+            d.rounded_rectangle(s(x0, 108, x1, 148), radius=5 * SS, fill="white")
+    elif kind == "fit":                                                                # glasses
+        d.ellipse(s(48, 94, 118, 164), outline="white", width=W)
+        d.ellipse(s(138, 94, 208, 164), outline="white", width=W)
+        d.line(s(116, 118, 140, 118), fill="white", width=W - 2 * SS)
+    elif kind == "industry":                                                           # a gear
+        for ang in np.deg2rad(np.arange(0, 360, 45)):
+            c, sn = np.cos(ang), np.sin(ang)
+            corners = [(128 + r * c - w_ * sn, 128 + r * sn + w_ * c) for r, w_ in ((46, -11), (46, 11), (72, 11), (72, -11))]
+            d.polygon([v * SS for p in corners for v in p], fill="white")
+        d.ellipse(s(68, 68, 188, 188), fill="white")
+        d.ellipse(s(104, 104, 152, 152), fill=(158, 82, 245))
     disc.resize((S, S), Image.LANCZOS).save(A / f"icon_{kind}.png")
 
 
@@ -255,7 +283,7 @@ def make_viewer_crop():
 if __name__ == "__main__":
     for kind in ("title", "content", "close"):
         make_background(kind)
-    for kind in ("align", "measure", "judge", "report"):
+    for kind in ("align", "measure", "judge", "report", "medical", "dental", "cosmetic", "sport", "fit", "industry"):
         make_icon(kind)
     make_head_renders()
     make_alignment_renders()

@@ -351,21 +351,39 @@ move("wipeLeft", () => {
 }, { dur: 800 });
 s.addNotes("About 1.5 minutes. Switch to the live window if time allows. The button 'Simulated scan session' makes two separate scan files from a head, the way a scanner would, with a hidden change in the second. Press it with 'good scanner' first: the tool finds both changes near the right cheeks and shows the hidden truth next to its answer. Then 'poor scanner': the tool reports a change above its own noise floor, but far from where the real dent is. This is the point of the demo: a noisy scanner can fool the method, and only because this is a simulation can we see it. In a test of 27 sessions, 9 of them with the poor scanner, 5 of the 10 changes reported above the noise floor were in the wrong place. If the live demo fails, these two pictures are the backup.");
 
-// 13  Limits and next
+// 13  Where it could be used
+s = pres.addSlide({ masterName: "CONTENT", sectionTitle: "Demo and close" });
+label(s, "Possible uses");
+s.addText("Where this technology could be used", { placeholder: "title" });
+const fields = [["icon_medical.png", "Medicine", "Showing where swelling went down after an operation or an injury."],
+                ["icon_dental.png", "Dentistry", "Following how a jaw or a cheek changes shape during a treatment."],
+                ["icon_cosmetic.png", "Cosmetic surgery", "Comparing before and after in millimetres, with a noise floor."],
+                ["icon_sport.png", "Sport and rehabilitation", "Later, other body parts: how an arm or a leg changes over weeks."],
+                ["icon_fit.png", "Masks and helmets", "Seeing where a mask, helmet or glasses press on the skin."],
+                ["icon_industry.png", "Industry", "The same method compares a part with its design and finds dents or wear."]];
+fields.forEach(([icon, h, d], i) => move("fade", () => {
+  const x = 0.7 + (i % 3) * 4.1, y = 1.8 + Math.floor(i / 3) * 2.3;
+  card(s, `Field ${i + 1} card`, x, y, 3.8, 2.1);
+  pic(s, icon, { x: x + 0.25, y: y + 0.25, w: 0.8, h: 0.8, objectName: `Field ${i + 1} icon` });
+  text(s, h, { x: x + 1.2, y: y + 0.25, w: 2.45, h: 0.8, fontSize: 19, bold: true, valign: "middle", fontFace: "+mj-lt" });
+  text(s, d, { x: x + 0.25, y: y + 1.2, w: 3.35, h: 0.85, fontSize: 14, color: C.accent5 });
+}, { dur: 450, gap: 100 }));
+move("fade", () => text(s, "Ideas only. None of this is tested here: real uses need real scans, validation and, in medicine, approval.", { x: 0.7, y: 6.4, w: 11.9, h: 0.5, fontSize: 16, bold: true, color: C.accent3 }));
+s.addNotes("About 50 seconds. Where could this go? Wherever someone wants to see in millimetres how a surface has changed between two visits. In medicine, for example, to show where swelling went down after an operation. In dentistry, to follow how a jaw or cheek changes during a treatment. In cosmetic surgery, to compare before and after. The core of the program is not specific to faces, so later it could handle arms and legs for sport and rehabilitation, and it could show where a mask or helmet presses on the skin. Outside the body, the same comparison finds dents or wear on a part compared with its design. Be clear: these are ideas, not results. I have tested none of them. Any real use needs real scans, proper validation, and in medicine an approval, and this prototype is not a medical device.");
+
+// 14  Limits
 s = pres.addSlide({ masterName: "CLOSE_DARK", sectionTitle: "Demo and close" });
-s.addText("What this is, and what comes next", { placeholder: "title" });
-move("wipeLeft", () => {
-  card(s, "Is card", 0.8, 2.5, 5.7, 3.4, C.accent1, HEX.violet);
-  text(s, "What it is", { x: 1.15, y: 2.8, w: 5.0, h: 0.4, fontSize: 17, bold: true, color: C.text1 });
-  text(s, "A visualisation prototype. All scans are simulated. It does not diagnose, and the AI never claims a diagnosis.", { x: 1.15, y: 3.4, w: 5.0, h: 2.3, fontSize: 24 });
-}, { dur: 700, gap: 400 });
-move("wipeLeft", () => {
-  card(s, "Next card", 6.85, 2.5, 5.7, 3.4, C.accent2, HEX.fuchsia);
-  text(s, "Next step", { x: 7.2, y: 2.8, w: 5.0, h: 0.4, fontSize: 17, bold: true, color: C.text1 });
-  text(s, "Scan one real person twice and measure the real noise floor. Then we know which line of the noise chart applies.", { x: 7.2, y: 3.4, w: 5.0, h: 2.3, fontSize: 24 });
-}, { dur: 700 });
+s.addText("What this is", { placeholder: "title" });
+[["What it is", "A visualisation prototype for tracking change on a surface.", C.accent1, HEX.violet],
+ ["What it uses", "Simulated scans only, made from a public head database.", C.accent6, HEX.edge],
+ ["What it does not do", "It does not diagnose, and the AI never claims a diagnosis.", C.accent2, HEX.fuchsia]].forEach(([h, d, fill, line], i) => move("wipeLeft", () => {
+  const x = 0.8 + i * 3.95;
+  card(s, `Closing card ${i + 1}`, x, 2.5, 3.7, 2.8, fill, line);
+  text(s, h, { x: x + 0.3, y: 2.8, w: 3.1, h: 0.4, fontSize: 17, bold: true, color: C.text1 });
+  text(s, d, { x: x + 0.3, y: 3.4, w: 3.1, h: 2.3, fontSize: 22 });
+}, { dur: 700, gap: 300 }));
 text(s, "Head data: HUTUBS database, Brinkmann et al. (2019), CC BY 4.0, doi 10.14279/depositonce-8487.", { x: 0.8, y: 6.5, w: 11.7, h: 0.3, fontSize: 13, color: C.accent5 });
-s.addNotes("About 1 minute. Close honestly. This is a visualisation and tracking prototype. Every scan in it is simulated, because no real repeat scans were available. It does not diagnose anything, and the AI part never claims to. The most useful next step is simple: scan one real person twice, minutes apart, and measure the real noise floor. That tells us which line of the noise chart is the real one. Credit the head data: HUTUBS, TU Berlin, CC BY 4.0. Then take questions.");
+s.addNotes("About 30 seconds. Close honestly. This is a visualisation and tracking prototype. Every scan in it is simulated, because no real repeat scans were available. It does not diagnose anything, and the AI part never claims to. Credit the head data: HUTUBS, TU Berlin, CC BY 4.0. Then take questions.");
 
 (async () => {
   await pres.writeFile({ fileName: OUT });
