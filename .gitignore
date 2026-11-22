@@ -18,6 +18,12 @@ models/
 # Start-up log of the desktop window (launch_ui.bat)
 logs/
 
+# Presentation: the build script is source, everything generated (slides with head renders, images, npm packages) is not
+presentation/node_modules/
+presentation/assets/
+presentation/render/
+presentation/*.pptx
+
 # Scan data: large files and sensitive biometric data
 data/*
 !data/.gitkeep
