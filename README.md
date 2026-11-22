@@ -802,7 +802,9 @@ A dark navy/violet/pink deck for a non-expert audience. Two scripts make it, in 
    Open3D offscreen, an explainer of the noise floor, and crops of the HUTUBS heatmap and of the demo window. Two
    pictures are screenshots you take once (`results/hutubs_pp10_mm/` heatmap, a scan-session window saved as
    `assets/viewer_raw.png`); without them the script skips those pictures.
-2. `presentation/build_deck.js` builds `presentation/face_scan.pptx` with the npm package `pptxgenjs` (installed in
+2. `presentation/make_motion.py` renders the moving heads as looping GIFs (`spin_*.gif`: the head swaying left and
+   right, `align_move.gif`: the second scan sliding onto the first). Same command with `make_motion.py`.
+3. `presentation/build_deck.js` builds `presentation/face_scan.pptx` with the npm package `pptxgenjs` (installed in
    `presentation/`; `npm install` there once). The slide text and speaker notes are in the script; the charts read
    their numbers from `results/*/summary.json`, so they follow the project.
 
@@ -812,6 +814,13 @@ cd presentation
 $env:NODE_PATH = "$PWD
 ode_modules"; $env:PPTX_SKILL_DIR = "<folder of the pptx skill>"; node build_deck.js
 ```
+
+Motion: every slide has a transition (fade, a push where a new part starts on slides 4, 9 and 12, a slow fade at the
+end), and the cards, pictures and charts appear one after another on their own, a moment after the slide opens, so no
+extra clicks are needed while talking (charts wipe in: bars grow up, lines are drawn left to right). pptxgenjs cannot
+write transitions or animations, so `presentation/motion.js` adds them to the finished file by editing the slide XML.
+The GIFs only move in slide-show mode (F5); the exported slide images show their first frame. To write to another
+file name (PowerPoint locks a file that is open), set `$env:DECK_OUT = "face_scan_motion.pptx"` before `node build_deck.js`.
 
 The build script also needs the pptx skill's `apply_theme.js` (it writes the colour theme into the file). The deck was
 checked by opening it in PowerPoint through its automation interface and exporting every slide as an image. Generated
