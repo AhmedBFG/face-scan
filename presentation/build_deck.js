@@ -1,4 +1,4 @@
-// Builds presentation/face_scan.pptx (13 slides, about 10 minutes, non-expert audience, dark navy/violet/pink look).
+// Builds presentation/face_scan.pptx (16 slides, about 10 minutes, non-expert audience, dark navy/violet/pink look).
 //   1. PYTHONPATH=. face3d\Scripts\python.exe presentation\make_assets.py     (backgrounds, icons, head pictures)
 //   2. cd presentation && node build_deck.js
 // Every number in a chart comes from the result files in ../results, so the deck follows the project;
@@ -332,8 +332,30 @@ move("fade", () => {
 }, { dur: 700 });
 s.addNotes("About 1 minute. The report contains one short paragraph in plain English, and an AI language model can write it from the measured numbers. But AI can be wrong, so we do not trust it. Every number in its text must match a measured number, and every claim of the type 'above the noise' or 'within the noise' must match the measurement. It must also not use words like diagnosis. If anything fails, the report uses a fixed sentence instead and says why. The example is real: the AI called a 2.5 millimetre change 'within the noise' when it was above it, and the check threw the text out. Only numbers ever leave the computer, never scans or images, and a model on this laptop is the backup.");
 
-// 12  Demo
+// 12  The app
 pres.addSection({ title: "Demo and close" });
+s = pres.addSlide({ masterName: "CONTENT", sectionTitle: "Demo and close" });
+label(s, "The app");
+s.addText("How the app works", { placeholder: "title" });
+const appW = 8.3, appH = (appW * 892) / 1652, k = appW / 1652;                       // screenshot is 1652 x 892 px
+move("fade", () => pic(s, "app_window.png", { x: 0.7, y: 1.8, w: appW, h: appH, objectName: "Screenshot of the app window" }), { dur: 700 });
+const appSteps = [["Pick two scans", "Or press Simulated demo.", 1380, 110],
+                  ["Press a button", "Run comparison, or a whole simulated scan session.", 950, 246],
+                  ["Read the verdict", "Green pass, orange warn, red fail, with the reason.", 755, 312],
+                  ["Check the numbers", "Noise floor and the largest changes, each above or within it.", 755, 385],
+                  ["See the colour map", "Red moved outward, blue moved inward.", 1595, 335],
+                  ["Read it in words", "A short summary. The PDF report and 3D viewer open from the buttons.", 1590, 715]];
+appSteps.forEach(([h, d, px, py], i) => move("fade", () => {
+  const y = 1.8 + i * 0.77;
+  badge(s, `App marker ${i + 1}`, i + 1, 0.7 + px * k - 0.2, 1.8 + py * k - 0.2, 0.4, C.accent2);
+  badge(s, `App item ${i + 1}`, i + 1, 9.25, y + 0.03, 0.4, C.accent2);
+  text(s, h, { x: 9.8, y, w: 2.8, h: 0.3, fontSize: 15, bold: true });
+  text(s, d, { x: 9.8, y: y + 0.3, w: 2.8, h: 0.45, fontSize: 11, color: C.accent5 });
+}, { dur: 400, gap: 250 }));
+text(s, "Simulated scans of a HUTUBS head (TU Berlin, CC BY 4.0). Every button runs a command-line tool.", { x: 0.7, y: 6.4, w: 8.3, h: 0.5, fontSize: 12, color: C.accent5 });
+s.addNotes("About 45 seconds. This is the app a user sees. It is a normal desktop window, no typing of commands. One: pick the first and the second scan, or press Simulated demo if you have no second scan. Two: press a button. Run comparison compares the two files; Simulated scan session makes two scan files first. Three: the coloured banner is the quality verdict: green pass, orange warn, red fail, always with the reason. Four: the number cards show the noise floor and the largest outward and inward change, each marked above or within the noise floor. Five: the colour map. Six: a short summary in words, and buttons to open the PDF report and the 3D viewer. The window itself measures nothing: every button runs the same command-line tool, so the window and the command line cannot disagree.");
+
+// 13  Demo
 s = pres.addSlide({ masterName: "CONTENT", sectionTitle: "Demo and close" });
 label(s, "Demo");
 s.addText("Demo: a simulated scan session", { placeholder: "title" });
@@ -351,7 +373,24 @@ move("wipeLeft", () => {
 }, { dur: 800 });
 s.addNotes("About 1.5 minutes. Switch to the live window if time allows. The button 'Simulated scan session' makes two separate scan files from a head, the way a scanner would, with a hidden change in the second. Press it with 'good scanner' first: the tool finds both changes near the right cheeks and shows the hidden truth next to its answer. Then 'poor scanner': the tool reports a change above its own noise floor, but far from where the real dent is. This is the point of the demo: a noisy scanner can fool the method, and only because this is a simulation can we see it. In a test of 27 sessions, 9 of them with the poor scanner, 5 of the 10 changes reported above the noise floor were in the wrong place. If the live demo fails, these two pictures are the backup.");
 
-// 13  Where it could be used
+// 14  Examples of results: the report and the history
+s = pres.addSlide({ masterName: "CONTENT", sectionTitle: "Demo and close" });
+label(s, "Results");
+s.addText("What you get: a report and a history", { placeholder: "title" });
+move("fade", () => {
+  card(s, "Report card", 0.7, 1.8, 5.4, 4.4, C.background2, HEX.violet);
+  pic(s, "report_top.png", { x: 1.05, y: 1.9, w: (4.2 * 1426) / 1296, h: 4.2, objectName: "Top of the PDF report" });
+  text(s, "The PDF report: quality checks, heatmap, numbers and a plain-English summary. It always says it is not a medical device.", { x: 0.7, y: 6.3, w: 5.4, h: 0.65, fontSize: 12, color: C.accent5 });
+}, { dur: 700, gap: 400 });
+move("fade", () => {
+  card(s, "History card", 6.4, 1.8, 6.2, 4.4, HEX.white, HEX.violet);
+  const hH = 4.1, hW = (hH * 836) / 588;
+  pic(s, "history_left.png", { x: 6.4 + (6.2 - hW) / 2, y: 1.95, w: hW, h: hH, objectName: "History chart" });
+  text(s, "A history, simulated scans: a swelling grows 1 mm per visit and rises out of the grey noise floor.", { x: 6.4, y: 6.3, w: 6.2, h: 0.65, fontSize: 12, color: C.accent5 });
+}, { dur: 700 });
+s.addNotes("About 45 seconds. Two more results the app produces. On the left, the first page of the PDF report: a warning that it is a student prototype and not a medical device, the two scans, the quality checks with the reason for each, and further down the colour map and the numbers. On the right, the history of one person over several visits. Here it is simulated: we added a swelling that grows by one millimetre each visit. The grey band is the noise floor. The red line rises out of it, so we can say the change is real, while the blue line stays inside it. Both are simulated scans of the public head.");
+
+// 15  Where it could be used
 s = pres.addSlide({ masterName: "CONTENT", sectionTitle: "Demo and close" });
 label(s, "Possible uses");
 s.addText("Where this technology could be used", { placeholder: "title" });
@@ -371,7 +410,7 @@ fields.forEach(([icon, h, d], i) => move("fade", () => {
 move("fade", () => text(s, "Ideas only: none of this has been tested here, and this prototype is not a medical device.", { x: 0.7, y: 6.4, w: 11.9, h: 0.5, fontSize: 16, bold: true, color: C.accent3 }));
 s.addNotes("About 50 seconds. Where could this go? Wherever someone wants to see in millimetres how a surface has changed between two visits. In medicine, for example, to show where swelling went down after an operation. In dentistry, to follow how a jaw or cheek changes during a treatment. In cosmetic surgery, to compare before and after. The core of the program is not specific to faces, so later it could handle arms and legs for sport and rehabilitation, and it could show where a mask or helmet presses on the skin. Outside the body, the same comparison finds dents or wear on a part compared with its design. Be clear: these are ideas, not results. I have tested none of them, and this prototype is not a medical device.");
 
-// 14  Limits
+// 16  Limits
 s = pres.addSlide({ masterName: "CLOSE_DARK", sectionTitle: "Demo and close" });
 s.addText("What this is", { placeholder: "title" });
 [["What it is", "A visualisation prototype for tracking change on a surface.", C.accent1, HEX.violet],

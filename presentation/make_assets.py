@@ -280,6 +280,33 @@ def make_viewer_crop():
         print("viewer_raw.png missing: viewer picture skipped")
 
 
+def make_app_pictures():
+    """The app window, a report page and a history chart, all from simulated scans of a HUTUBS head.
+
+    session_good.png: a screenshot of the desktop window after 'Simulated scan session' (made by hand once). Its last two
+    lines (status line with a file path, disclaimer) are cut off: the path shows the Windows user name.
+    report_raw.png: page 1 of reports/sim_hutubs_pp10_good_*.pdf rendered to an image by hand (Windows.Data.Pdf).
+    history chart: results/hutubs_pp10_mm/m7_history.png from `python -m src.ai.history --demo --mesh <hutubs head>`;
+    only its left panel is used (the landmark panel on the right is too busy for a talk).
+    """
+    window = A / "session_good.png"
+    if window.exists():
+        Image.open(window).convert("RGB").crop((0, 0, 1652, 892)).save(A / "app_window.png")
+    else:
+        print("session_good.png missing: app picture skipped")
+    raw = A / "report_raw.png"
+    if raw.exists():
+        Image.open(raw).convert("RGB").crop((162, 130, 1588, 1426)).save(A / "report_top.png")    # header, quality table
+    else:
+        print("report_raw.png missing: report picture skipped")
+    hist = ROOT / "results" / "hutubs_pp10_mm" / "m7_history.png"
+    if hist.exists():
+        im = Image.open(hist).convert("RGB")
+        im.crop((0, int(im.height * 0.15), int(im.width * 0.495), int(im.height * 0.93))).save(A / "history_left.png")    # panel only, no title
+    else:
+        print("m7_history.png missing: history picture skipped")
+
+
 if __name__ == "__main__":
     for kind in ("title", "content", "close"):
         make_background(kind)
@@ -289,4 +316,5 @@ if __name__ == "__main__":
     make_alignment_renders()
     make_noise_profile()
     make_viewer_crop()
+    make_app_pictures()
     print("wrote", ", ".join(sorted(p.name for p in A.glob("*.png"))))

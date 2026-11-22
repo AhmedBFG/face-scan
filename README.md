@@ -793,7 +793,7 @@ about 900 pixels high the bottom (the "why" line of the checks) can be cut off. 
 shell: it is covered by tests of its helpers, of the dashboard and image widgets and a smoke test of the
 button states, not by click-by-click tests.
 
-## Presentation (14 slides, about 10 minutes)
+## Presentation (16 slides, about 11 minutes)
 
 A dark navy/violet/pink deck for a non-expert audience. Two scripts make it, in this order:
 
@@ -802,6 +802,12 @@ A dark navy/violet/pink deck for a non-expert audience. Two scripts make it, in 
    Open3D offscreen, an explainer of the noise floor, and crops of the HUTUBS heatmap and of the demo window. Two
    pictures are screenshots you take once (`results/hutubs_pp10_mm/` heatmap, a scan-session window saved as
    `assets/viewer_raw.png`); without them the script skips those pictures.
+   The app slides (12 and 14) use three more pictures made by hand once and then cropped by the script: a screenshot of
+   the desktop window after "Simulated scan session" (`assets/session_good.png`), page 1 of a simulated report PDF
+   rendered to an image (`assets/report_raw.png`, with the Windows PDF API from PowerShell), and the simulated demo
+   history chart (`python -m src.ai.history --demo --mesh data\hutubs\prepared\hutubs_pp10_mm.ply`, which writes
+   `results/hutubs_pp10_mm/m7_history.png`). The window screenshot's status lines are cut off because they show a
+   Windows user name in a file path.
 2. `presentation/make_motion.py` renders the moving heads as looping GIFs (`spin_*.gif`: the head swaying left and
    right, `align_move.gif`: the second scan sliding onto the first). Same command with `make_motion.py`.
 3. `presentation/build_deck.js` builds `presentation/face_scan.pptx` with the npm package `pptxgenjs` (installed in
