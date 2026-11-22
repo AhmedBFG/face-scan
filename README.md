@@ -793,6 +793,25 @@ about 900 pixels high the bottom (the "why" line of the checks) can be cut off. 
 shell: it is covered by tests of its helpers, of the dashboard and image widgets and a smoke test of the
 button states, not by click-by-click tests.
 
+## Presentation (10 slides, about 10 minutes)
+
+`presentation/build_deck.js` builds `presentation/face_scan.pptx` with the npm package `pptxgenjs` (installed in
+`presentation/`, git-ignored with the generated slides and images; `npm install` there once). The slide text and
+speaker notes are in the script; the charts read their numbers from `results/*/summary.json`, so they follow the
+project. The pictures in `presentation/assets/` are made from the HUTUBS heatmap (`results/hutubs_pp10_mm/`) and from
+window screenshots of a scan session on a HUTUBS head. Rebuild after editing the script:
+
+```powershell
+cd presentation
+$env:NODE_PATH = "$PWD\node_modules"; $env:PPTX_SKILL_DIR = "<folder of the pptx skill>"; node build_deck.js
+```
+
+The script also needs the pptx skill's `apply_theme.js` (it writes the colour theme into the file). The deck was
+checked by opening it in PowerPoint through its automation interface and exporting every slide as an image.
+`npm audit` reports 2 high advisories in `image-size`, which pptxgenjs uses to read picture sizes; it only reads
+our own PNGs here, and the suggested fix is a breaking version change, so it was left alone. If you edit the
+`.pptx` by hand in PowerPoint, a rebuild overwrites those edits.
+
 ## Known limits (for the report)
 
 - **The milestone 8 comparisons are one setup each on simulated scans** of three heads, and again of 58
