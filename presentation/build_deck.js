@@ -116,18 +116,22 @@ const GLOWS = {
             { img: "orb_pink",   cx: 0.25, cy: 0.85, d: 7.0, fade: 55, dur: 32000, path: "M 0 0 C 0.04 -0.05 0.09 -0.04 0.11 0.01 C 0.13 0.06 0.05 0.08 0 0.03 E" },
             { img: "orb_blue",   cx: 0.55, cy: 0.50, d: 6.5, fade: 70, dur: 36000, path: "M 0 0 C 0.05 0.03 0.07 0.09 0.02 0.11 C -0.04 0.13 -0.06 0.05 0 0 E" }],
 };
+// How lively the glows are: SPEED divides every glow's loop time (the times above are the calm version), GLOW_REACH
+// stretches every path. Turn both down for a calmer deck, up for a livelier one.
+const SPEED = 2.6, GLOW_REACH = 1.5;
+const reach = (path, k) => path.replace(/-?\d*\.?\d+/g, (n) => String(+(parseFloat(n) * k).toFixed(4)));
 pres.addSlide = (o) => {
   const s = addSlideWithBackdrop(o);
   const kind = KIND_OF[o.masterName], b = BACKDROP[kind], r = b.ring_r * SLIDE_W, m = b.dots_margin * SLIDE_W;
   const ambient = [];
   GLOWS[kind].forEach((g, i) => {                                                    // names are numbered: a slide may hold several glows
     s.addImage({ path: A(`${g.img}.png`), x: g.cx * SLIDE_W - g.d / 2, y: g.cy * SLIDE_H - g.d / 2, w: g.d, h: g.d, transparency: g.fade, objectName: `Backdrop glow ${i + 1}` });
-    ambient.push({ name: `Backdrop glow ${i + 1}`, kind: "path", dur: g.dur, path: g.path });
+    ambient.push({ name: `Backdrop glow ${i + 1}`, kind: "path", dur: Math.round(g.dur / SPEED), path: reach(g.path, GLOW_REACH) });
   });
   s.addImage({ path: A(`dots_${kind}.png`), x: -m, y: -m, w: SLIDE_W + 2 * m, h: SLIDE_H + 2 * m, objectName: "Backdrop dots" });
   s.addImage({ path: A(`rings_${kind}.png`), x: b.ring_cx * SLIDE_W - r, y: b.ring_cy * SLIDE_H - r, w: 2 * r, h: 2 * r, objectName: "Backdrop rings" });
-  ambient.push({ name: "Backdrop dots", kind: "path", dur: 16000, path: "M 0 0 C 0.004 -0.006 0.010 -0.006 0.012 -0.002 E" },
-               { name: "Backdrop rings", kind: "pulse", dur: 9000, to: 50 });
+  ambient.push({ name: "Backdrop dots", kind: "path", dur: 7000, path: reach("M 0 0 C 0.004 -0.006 0.010 -0.006 0.012 -0.002 E", 1.6) },   // 0.019 of the slide at most: inside the 60 px margin
+               { name: "Backdrop rings", kind: "pulse", dur: 4500, to: 40 });
   (MOTION[pres.slides.length] ??= { groups: [] }).ambient = ambient;
   return s;
 };

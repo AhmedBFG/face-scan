@@ -825,7 +825,7 @@ Motion: every slide has a transition (fade, a push where a new part starts on sl
 end), and the cards, pictures and charts appear one after another on their own, a moment after the slide opens, so no
 extra clicks are needed while talking (the three charts are animated the way PowerPoint's "By Category" and "By Series" options do it: axes first, then bars grow one bump height or one task at a time, and each line is drawn left to right, one after the other). pptxgenjs cannot
 write transitions or animations, so `presentation/motion.js` adds them to the finished file by editing the slide XML.
-The background moves too, in three depths that never move in step (each is an out-and-back loop of 9 to 36 s, eased at both
+The background moves too, in three depths that never move in step (each is an out-and-back loop of 4.5 to 14 s, eased at both
 ends, repeating until the slide ends): three big soft colour glows (`orb_*.png`, no edge) float along curved paths and are
 fainter on content slides so text stays readable; the dot field drifts about 1 % of the slide and is drawn 60 px beyond
 every edge so no border shows; the rings stay in place and fade to half strength and back. A slide background cannot move,
