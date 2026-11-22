@@ -242,13 +242,15 @@ s.addNotes("About 1 minute. Imagine a line across the cheek. On the left, a perf
 s = pres.addSlide({ masterName: "CONTENT", sectionTitle: "Method" });
 label(s, "Testing");
 s.addText("How we test it: bumps of a known size", { placeholder: "title" });
-move("wipeBottom", () => {                                                          // the bars grow up from the axis
+move("fade", () => {
   card(s, "Chart card", 0.7, 1.8, 6.9, 4.75);
   chartTitle(s, "Share of bumps found, by bump height", 0.95, 6.4);
+}, { dur: 500, gap: 0 });
+move("wipeBottom", () => {                                                          // the bars grow up from the axis, one height at a time
   s.addChart(pres.charts.BAR, [{ name: "Bumps found", labels: ["1 mm", "2 mm", "3 mm", "5 mm"], values: ["1", "2", "3", "5"].map((h) => found("independent:0.3", h)) }],
     { ...chartBase, x: 0.85, y: 2.3, w: 6.6, h: 4.15, barDir: "col", chartColors: [HEX.sky], barGapWidthPct: 60,
       showValue: true, dataLabelPosition: "outEnd", dataLabelFormatCode: '0"%"', showLegend: false, objectName: reg("Bumps found chart") });
-}, { dur: 900 });
+}, { chart: { by: "category", count: 4, dur: 800, gap: 350 } });
 const bullets = [["Press", "a smooth bump of 1, 2, 3 or 5 mm into a head, at four places"], ["Disturb", "add scanner noise and a random head movement"], ["Check", "does the tool find it, in the right place, in the right direction?"]];
 bullets.forEach(([h, d], i) => move("wipeLeft", () => {
   const y = 1.95 + i * 1.5;
@@ -265,9 +267,11 @@ s = pres.addSlide({ masterName: "CONTENT", sectionTitle: "Honesty and AI" });
 label(s, "Honesty");
 s.addText("The honest part: it depends on the kind of noise", { placeholder: "title" });
 const levels = ["0.3", "0.6", "1"];
-move("wipeLeft", () => {                                                            // the lines are drawn from left to right
+move("fade", () => {
   card(s, "Chart card", 0.7, 1.8, 7.5, 4.75);
   chartTitle(s, "Share of 1 mm bumps found, as scanner noise grows", 0.95, 7.0);
+}, { dur: 500, gap: 0 });
+move("wipeLeft", () => {                                                            // each line is drawn from left to right, the gentle noise first
   s.addChart(pres.charts.LINE, [
     { name: "Every point has its own noise", labels: levels.map((l) => Number(l).toFixed(1)), values: levels.map((l) => found("independent:" + l, "1")) },
     { name: "Neighbouring points move together", labels: levels.map((l) => Number(l).toFixed(1)), values: levels.map((l) => found("smooth:" + l, "1")) }],
@@ -275,7 +279,7 @@ move("wipeLeft", () => {                                                        
       showValue: true, dataLabelPosition: "t", dataLabelFormatCode: '0"%"', showLegend: true, legendPos: "b",
       showCatAxisTitle: true, catAxisTitle: "Noise of the scanner (mm of error per point)", catAxisTitleFontFace: "+mn-lt", catAxisTitleFontSize: 13, catAxisTitleColor: HEX.lav,
       objectName: reg("Noise chart") });
-}, { dur: 1400 });
+}, { chart: { by: "series", count: 2, dur: 1500, gap: 700 } });
 move("fade", () => {
   card(s, "Message card", 8.5, 1.8, 4.1, 4.75);
   text(s, "3×", { x: 8.8, y: 1.95, w: 3.5, h: 1.0, fontSize: 60, bold: true, color: C.accent3, fontFace: "+mj-lt" });
@@ -290,15 +294,17 @@ s = pres.addSlide({ masterName: "CONTENT", sectionTitle: "Honesty and AI" });
 label(s, "Honesty");
 s.addText("Smarter methods? On 58 heads the simple one won", { placeholder: "title" });
 const tasks = ["Finding 1 mm bumps", "Naming the type of change", "Judging scan quality"];
-move("wipeBottom", () => {
+move("fade", () => {
   card(s, "Chart card", 0.7, 1.8, 8.3, 4.75);
   chartTitle(s, "Correct answers, same simulated scans, same questions", 0.95, 7.8);
+}, { dur: 500, gap: 0 });
+move("wipeBottom", () => {                                                          // one task at a time: the simple bar and the learned bar together
   s.addChart(pres.charts.BAR, [
     { name: "Simple method (a rule we wrote)", labels: tasks, values: [anomalyShare((r) => r.baseline), ctShare("rule"), qlShare("rules")] },
     { name: "Learned neural network", labels: tasks, values: [anomalyShare((r) => r.autoencoder), ctShare("learned"), qlShare("learned")] }],
     { ...chartBase, x: 0.85, y: 2.3, w: 8.0, h: 4.15, barDir: "col", chartColors: [HEX.sky, HEX.pink], barGapWidthPct: 45,
       showValue: true, dataLabelPosition: "outEnd", dataLabelFormatCode: '0"%"', showLegend: true, legendPos: "b", objectName: reg("Simple vs learned chart") });
-}, { dur: 900 });
+}, { chart: { by: "category", count: 3, dur: 800, gap: 700 } });
 move("fade", () => {
   card(s, "Lesson card", 9.3, 1.8, 3.3, 4.75);
   text(s, "The lesson", { x: 9.55, y: 2.0, w: 2.9, h: 0.4, fontSize: 16, bold: true, color: C.accent5 });

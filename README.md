@@ -823,7 +823,7 @@ ode_modules"; $env:PPTX_SKILL_DIR = "<folder of the pptx skill>"; node build_dec
 
 Motion: every slide has a transition (fade, a push where a new part starts on slides 4, 9 and 12, a slow fade at the
 end), and the cards, pictures and charts appear one after another on their own, a moment after the slide opens, so no
-extra clicks are needed while talking (charts wipe in: bars grow up, lines are drawn left to right). pptxgenjs cannot
+extra clicks are needed while talking (the three charts are animated the way PowerPoint's "By Category" and "By Series" options do it: axes first, then bars grow one bump height or one task at a time, and each line is drawn left to right, one after the other). pptxgenjs cannot
 write transitions or animations, so `presentation/motion.js` adds them to the finished file by editing the slide XML.
 The GIFs only move in slide-show mode (F5); the exported slide images show their first frame. To write to another
 file name (PowerPoint locks a file that is open), set `$env:DECK_OUT = "face_scan_motion.pptx"` before `node build_deck.js`.
