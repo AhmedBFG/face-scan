@@ -50,6 +50,8 @@ Thumbs.db
 # Per-mesh result folders (figures + summary.json) are generated and may belong to real scans
 results/*/
 results/*.csv
+# time-lapse animations of a person's history show their face
+results/*.gif
 
 # Third-party repository (FaceScape code, has its own .git, licensed data rules) and IDE settings
 facescape/

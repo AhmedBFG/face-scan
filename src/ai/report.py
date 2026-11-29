@@ -37,6 +37,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 import open3d as o3d
+from scipy.spatial import cKDTree
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
@@ -130,7 +131,20 @@ def measure_change(ref, aligned, floor, heatmap_png):
     if heatmap_png is not None:
         save_heatmap(aligned, res.signed_mm, change, heatmap_png)
         change["heatmap_png"] = str(heatmap_png)
-    return change, site_notes
+    # off the head the field is not measured (0 above only so it is never the strongest): NaN for the time-lapse
+    return change, site_notes, field_on_first(ref, aligned, np.where(h.head, smoothed, np.nan))
+
+
+def field_on_first(ref, aligned, smoothed):
+    """The smoothed change field moved onto the FIRST scan's points: each takes the value of the nearest point
+    of the aligned second scan (NaN beyond config.HISTORY field_max_gap_mm: nothing there to compare). Each
+    second scan has its own points, but every visit of a person has the same first scan, so on its points the
+    visits can be shown one after another on one surface (the time-lapse). Returns {points, values}; NaN where
+    `smoothed` is NaN (off the head) or nothing is near."""
+    p = np.asarray(ref.vertices, dtype=np.float32)
+    gap, nearest = cKDTree(np.asarray(aligned.vertices)).query(p)
+    values = np.where(gap <= config.HISTORY["field_max_gap_mm"], smoothed[nearest], np.nan)
+    return {"points": p, "values": values.astype(np.float32)}
 
 
 def _landmark_table(ref, aligned, jitter, usable):
@@ -191,7 +205,7 @@ def compare_scans(ref, later, ref_file="first scan", later_file="second scan", s
     checks = check_scan(ref, "first scan") + check_scan(later, "second scan")
     analysis = {"reference": _scan_facts(ref, ref_file, scale), "later": _scan_facts(later, later_file, scale),
                 "simulated": simulated, "session": session, "floor_noise": floor_noise, "alignment": None,
-                "change": None, "landmarks": None, "notes": []}
+                "change": None, "landmarks": None, "notes": [], "field": None}
     try:
         align = icp_align(later, ref)
     except ValueError as e:                      # icp_align's alarm: the scans do not line up
@@ -207,7 +221,8 @@ def compare_scans(ref, later, ref_file="first scan", later_file="second scan", s
         aligned.transform(align.transform)
         aligned.compute_vertex_normals()
         analysis["alignment"] = {"rmse_mm": round(align.rmse_mm, 3), "fitness": round(align.fitness, 3)}
-        analysis["change"], analysis["notes"] = measure_change(ref, aligned, noise_floor_mm, heatmap_png)
+        analysis["change"], analysis["notes"], analysis["field"] = measure_change(ref, aligned, noise_floor_mm,
+                                                                                  heatmap_png)
         analysis["landmarks"], face = _landmark_table(ref, aligned, landmark_jitter, landmark_usable)
         if face and "similarity" in face:
             checks.append(check_identity(face["similarity"]))

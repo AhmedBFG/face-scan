@@ -462,7 +462,7 @@ The history holds face measurements of people (biometric data), so:
   `python -m src.ai.history anna --export anna.csv`, or **Export to CSV...** on the History tab.
 * **Delete** one person completely: `python -m src.ai.history anna --delete` (type the name again to confirm),
   or **Delete this person...** (a warning first). It removes their rows, their old JSON backup (otherwise a
-  rebuilt database would read it in again) and their trend figure. PDF reports are named after scan files, not
+  rebuilt database would read it in again), their saved change fields, their trend figure and their time-lapse. PDF reports are named after scan files, not
   people, so they are not removed; the program says so and they must be deleted by hand.
 * Every PDF report ends with a short **Privacy** section: everything stays on this computer, a language model
   only ever gets the list of computed numbers (checked: no name or file name is in it), and how to export or
@@ -499,6 +499,36 @@ cheek, both correct. February: 0.9 mm out and in, reported ABOVE the noise floor
 the noise sweep's warning showing up in a history: the floor was measured with gentle independent noise, and a
 scanner with smooth noise produces about three times larger false changes. A history is only as good as the noise
 floor of the scanner that made ALL its scans, so one person's visits should come from one scanner.
+The region volumes make it plain: February's false alarm adds up to 8.4 ml in "rest of the head", spread
+thinly over the whole head, while March's real swelling is 1.1 ml in the right cheek. A large volume spread
+over the rest of the head is a sign of a floor that is too low, not of a change.
+
+### Time-lapse: the visits one after another
+
+```powershell
+face3d\Scripts\python.exe -m src.viewer.timelapse anna        # a stored person
+face3d\Scripts\python.exe -m src.viewer.timelapse --demo      # the simulated four-visit demo (~15 s)
+```
+
+Or in the window: **Show history** (or folder mode) makes it, **Play time-lapse** opens it in the Windows
+image viewer. Output: `results/timelapse_<person>.gif` (one frame per visit, three views, a time line, a fixed
+colour scale) and `results/timelapse_<person>.png` (all visits side by side, for a document or a slide); the
+demo writes `results/head_mm/m7_timelapse.gif/.png`.
+
+How: each visit's second scan has its own points, so two heatmaps of a person cannot simply be swapped in
+place. But every visit is measured against the SAME first scan. When a comparison is saved, its smoothed change
+field (the one the numbers come from) is moved onto the first scan's points: each takes the value of the
+nearest point of the aligned second scan, and gets none (gray) when that point is more than 5 mm away, which
+is a hole or a missing part (`report.field_on_first`). Fields are kept next to the database,
+`data/history/fields/<person>/` (numpy files, about 70 KB per visit, plus the first scan's points once, about 400 KB), and
+**Delete this person** removes them with the time-lapse. Only the head is drawn: only the head is measured.
+
+- `src/viewer/timelapse.py` frames, GIF and strip; settings in `config.HISTORY` (`timelapse_frame_s`,
+  `timelapse_points`, `field_max_gap_mm`)
+
+On the demo history the swelling on the right cheek grows frame by frame (+0.4, +0.8, +1.6, +2.4 mm read;
+0, 1, 2, 3 mm added); on `folder-demo` the February frame shows the typical scanner's noise as blotches all
+over the face, and March the cheek swelling and dent.
 
 ## Milestone 7b: anomaly detector (stretch)
 
@@ -989,6 +1019,10 @@ breaking version change, so it was left alone). The noise explainer on slide 7 i
   mouth or nose was changed, yet mouth width and nose tip projection each drifted by about 2-3 mm across the
   four visits. Read them against the landmark jitter, not by eye.
 - **The history demo is simulated** and its dates are made up. No real series of scans exists yet.
+- **The time-lapse shows only comparisons saved since it exists.** Older entries have no field and are left
+  out (the output says how many). Each value is copied from the NEAREST point of the second scan, which is
+  fine for scans of similar density; a much coarser second scan would show its point pattern. The GIF has 256
+  colours, so the colour scale is drawn in steps.
 
 - **The viewer window has no color bar and no text.** Open3D's simple window cannot draw them; the legend
   and the numbers are printed in the console. The marker balls (4 mm radius) hide the centre of the patch

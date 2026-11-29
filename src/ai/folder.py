@@ -27,6 +27,7 @@ from pathlib import Path
 import config
 from src.ai import history
 from src.ai.history_store import HistoryError, check_subject
+from src.viewer import timelapse
 
 DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 MESH_SUFFIXES = (".ply", ".obj", ".stl")
@@ -90,6 +91,10 @@ def run(folder, subject, use_llm=None, measure_floor=True, log=print, consent_da
     log(f"{subject}: {len(h['entries'])} entries against {h['reference']}")
     log("\n".join(history.table(h)))
     log(f"saved {png}")
+    try:
+        log(f"saved {timelapse.run(subject)[0]} (the time-lapse of the visits)")
+    except HistoryError as e:                       # no comparison could be lined up: nothing to animate
+        log(f"time-lapse: not made, {e}")
     log(f"\n{trend['text']}\n(source: {trend['source']}." + (f" {trend['note']})" if trend["note"] else ")"))
     return h, png
 

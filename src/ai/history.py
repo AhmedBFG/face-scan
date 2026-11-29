@@ -103,7 +103,10 @@ def add_entry(subject, analysis, when=None, consent_date=None):
     """Add one comparison to the person's history and save it. Returns the history.
     `consent_date` (YYYY-MM-DD) is required for a new person and ignored for one who is already stored."""
     history = open_history(subject, analysis["reference"]["file"], when, consent_date)
-    store.save_entry(subject, history["reference"], entry_from(analysis, when), consent_date)
+    entry = entry_from(analysis, when)
+    store.save_entry(subject, history["reference"], entry, consent_date)
+    if analysis.get("field") is not None:            # none when the scans could not be lined up
+        store.save_field(subject, entry, analysis["field"])
     return load(subject)
 
 
@@ -226,7 +229,8 @@ def trend_paragraph(history, use_llm=None, generate=None):
 def demo_history(mesh_arg=None):
     """A simulated series: the same head with a swelling on the subject's right cheek that grows
     0, 1, 2, 3 mm over four 'visits' 30 days apart. Nothing is saved to data/history: it only shows
-    what a history looks like. The first visit has no change, so it shows what noise alone gives."""
+    what a history looks like. The first visit has no change, so it shows what noise alone gives.
+    Returns (history, trend png, (first-scan points, [(entry, change field)])), the last for the time-lapse."""
     # imported here because report imports this module (for --subject): a top-level import would be circular
     from src.ai.report import compare_scans, demo_later_scan
     from src.viewer.runs import load_target, out_dir_for, scale_of
@@ -235,6 +239,7 @@ def demo_history(mesh_arg=None):
     saved = json.loads(summary.read_text()) if summary.exists() else {}
     lm = saved.get("landmarks", {})
     history = {"subject": "demo", "reference": ref_path.name, "entries": []}
+    frames = []
     for i, bump in enumerate(config.HISTORY["demo_bumps_mm"]):
         later = demo_later_scan(ref, bump_mm=bump, dent_mm=0.0, seed=config.SYNTHETIC["random_seed"] + i)
         a = compare_scans(ref, later, ref_file=ref_path.name, later_file=f"simulated visit {i + 1} (+{bump:g} mm)",
@@ -243,7 +248,10 @@ def demo_history(mesh_arg=None):
                           landmark_jitter=lm.get("noise_floor_mm"), landmark_usable=lm.get("usable"))
         when = datetime(2026, 1, 1) + timedelta(days=config.HISTORY["demo_days_between"] * i)
         history["entries"].append(entry_from(a, when.date().isoformat()))
-    return history, out_dir_for(ref_path) / "m7_history.png"
+        if a["field"] is not None:
+            frames.append((history["entries"][-1], a["field"]["values"]))
+    points = np.asarray(ref.vertices, dtype=np.float32)
+    return history, out_dir_for(ref_path) / "m7_history.png", (points, frames)
 
 
 def main():
@@ -270,7 +278,7 @@ def main():
             raise SystemExit(str(e)) from None
         return
     if args.demo:
-        history, png = demo_history(args.mesh)
+        history, png, (points, frames) = demo_history(args.mesh)
     elif args.subject:
         try:
             history = load(args.subject)
@@ -286,6 +294,17 @@ def main():
         print(f"consent recorded: {store.consent_date(args.subject) or 'not recorded (stored before consent was asked)'}")
     print("\n".join(table(history)))
     print("saved", save_trend(history, png))
+    from src.viewer import timelapse                   # here: timelapse is only needed when a history is shown
+    try:
+        if args.demo:
+            gif, _ = timelapse.render(points, frames, "simulated demo", png.with_name("m7_timelapse.gif"),
+                                      png.with_name("m7_timelapse.png"))
+        else:
+            gif, _ = timelapse.run(args.subject)
+        n = len(frames) if args.demo else len(store.load_fields(args.subject)[1])
+        print(f"time-lapse: {gif} ({n} of {len(history['entries'])} entries have a saved change field)")
+    except HistoryError as e:                          # entries from before the time-lapse: a note, not a failure
+        print(f"time-lapse: not made, {e}")
     trend = trend_paragraph(history, use_llm=args.llm)      # after the figure: the LLM is slow
     print(f"\n{trend['text']}\n(source: {trend['source']}." + (f" {trend['note']})" if trend["note"] else ")"))
 

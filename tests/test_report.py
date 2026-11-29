@@ -195,6 +195,18 @@ def test_pdf_is_written(tmp_path):
     assert data.startswith(b"%PDF") and len(data) > 3000
 
 
+def test_the_field_moves_onto_the_first_scans_points_and_leaves_far_points_empty():
+    from src.ai.report import field_on_first
+    ref = o3d.geometry.TriangleMesh.create_sphere(radius=50, resolution=20)
+    aligned = o3d.geometry.TriangleMesh(ref)
+    n = len(ref.vertices)
+    smoothed = np.arange(n, dtype=float)
+    f = field_on_first(ref, aligned, smoothed)
+    assert np.array_equal(f["values"], smoothed.astype(np.float32))           # same points: same values
+    aligned.translate((0, 0, 1000))                                            # nothing near any more
+    assert np.isnan(field_on_first(ref, aligned, smoothed)["values"]).all()
+
+
 def test_pdf_without_a_noise_floor_shows_regions_without_volumes(tmp_path):
     a = analysis(tmp_path, floor=None)
     assert write_pdf(a, interpretation(a, use_llm=False), tmp_path / "nofloor.pdf").read_bytes().startswith(b"%PDF")

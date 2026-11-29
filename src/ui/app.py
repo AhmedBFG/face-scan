@@ -394,8 +394,12 @@ class App(tk.Tk):
         self.folder_btn = ttk.Button(row, text="Add a folder of scans...", command=self.add_folder)
         export = ttk.Button(row, text="Export to CSV...", command=self.export_person)
         delete = ttk.Button(row, text="Delete this person...", command=self.delete_person)
+        # made by "Show history" and folder mode; enabled only once there is one for what is shown
+        self.timelapse_btn = ttk.Button(row, text="Play time-lapse", command=self.play_timelapse, state="disabled")
+        self._timelapse = None
         show.pack(side="left", padx=(0, px(8)))
-        demo.pack(side="left")
+        demo.pack(side="left", padx=(0, px(8)))
+        self.timelapse_btn.pack(side="left")
         self.folder_btn.pack(side="left", padx=(px(16), 0))
         export.pack(side="left", padx=(px(16), px(8)))
         delete.pack(side="left")
@@ -683,7 +687,8 @@ class App(tk.Tk):
             return
         n = len(history_store.load(subject)["entries"])
         if not messagebox.askyesno("Delete this person", f"Delete everything stored about {subject}?\n\nThis removes "
-                                   f"their {n} history entries, their old backup file and their trend figure. It cannot "
+                                   f"their {n} history entries, their old backup file, their saved change maps, their trend "
+                                   "figure and their time-lapse. It cannot "
                                    "be undone.\n\nPDF reports in reports/ are named after scan files, not people, and "
                                    "are NOT removed: delete those by hand.", icon="warning", parent=self):
             return
@@ -694,6 +699,11 @@ class App(tk.Tk):
         self._show_text(self.history_text, f"Deleted {subject}: " + "; ".join(removed) +
                         "\n\nPDF reports in reports/ were not removed: delete those by hand.")
 
+    def play_timelapse(self):
+        """The animated GIF opens in the Windows image viewer (Photos), which plays it; Tk cannot loop a GIF."""
+        if self._timelapse and self._timelapse.exists() and hasattr(os, "startfile"):
+            os.startfile(self._timelapse)
+
     def _folder_done(self, res):
         self.refresh_subjects()                        # a new person now has a history
         self._history_done(res)
@@ -701,6 +711,8 @@ class App(tk.Tk):
     def _history_done(self, res):
         code, out, err = res
         self._set_busy(False)
+        self._timelapse = None
+        self.timelapse_btn.configure(state="disabled")
         if code != 0:
             self._show_text(self.history_text, "The history could not be shown:\n\n" + tail(err or out))
             self.history_img.set(None)
@@ -708,9 +720,14 @@ class App(tk.Tk):
         self._show_text(self.history_text, out.strip())
         if self._demo_history:
             png = config.RESULTS_DIR / Path(config.DEFAULT_MESH).stem / "m7_history.png"
+            gif = png.with_name("m7_timelapse.gif")
         else:
             png = config.RESULTS_DIR / f"history_{self.hist_subject.get().strip()}.png"
+            gif = config.RESULTS_DIR / f"timelapse_{self.hist_subject.get().strip()}.gif"
         self.history_img.set(png)
+        if str(gif) in out and gif.exists():          # the command says it made it now: not one left from before
+            self._timelapse = gif
+            self.timelapse_btn.configure(state="normal")
 
 
 def main():

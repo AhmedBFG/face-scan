@@ -5,7 +5,9 @@ import json
 import sqlite3
 from contextlib import closing
 
+import numpy as np
 import pytest
+from PIL import Image
 
 import config
 from src.ai import history, history_store
@@ -69,6 +71,28 @@ def test_a_person_can_be_exported_and_deleted_completely(tmp_path):
     assert history.load("anna") is None and history_store.subjects() == ["bert"]      # bert is untouched
     with pytest.raises(history.HistoryError, match="no history"):
         history_store.export_csv("anna", csv_file)
+
+
+def test_change_fields_are_kept_for_the_time_lapse_and_deleted_with_the_person():
+    from src.viewer import timelapse
+    rng = np.random.default_rng(1)
+    points = rng.normal(0, 80, (300, 3)).astype(np.float32)
+    for when, bump in (("2026-02-01", 1.0), ("2026-01-01", 0.0), ("2026-03-01", 2.0)):
+        a = scan(f"{when}.ply")
+        a["field"] = {"points": points, "values": np.where(points[:, 0] > 50, bump, 0.0).astype(np.float32)}
+        a["field"]["values"][:5] = np.nan                                        # off the head
+        add("anna", a, when)
+    add("anna", scan("failed.ply", compared=False), "2026-04-01")             # no field: left out, not an error
+    first, frames = history_store.load_fields("anna")
+    assert np.array_equal(first, points) and [e["when"] for e, _ in frames] == ["2026-01-01", "2026-02-01", "2026-03-01"]
+    assert np.nanmax(frames[2][1]) == 2.0 and np.isnan(frames[2][1][:5]).all()
+    gif, png = timelapse.run("anna")
+    assert Image.open(gif).n_frames == 3 and png.exists()
+    removed = history_store.delete_person("anna")
+    assert not gif.exists() and not png.exists() and not history_store.fields_dir("anna").exists()
+    assert any("fields" in r for r in removed)
+    with pytest.raises(history.HistoryError, match="no saved change fields"):
+        timelapse.run("anna")
 
 
 def test_a_database_from_before_consent_gets_the_column_without_losing_anyone():

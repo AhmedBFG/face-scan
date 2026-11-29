@@ -393,6 +393,14 @@ HISTORY = {
     # heights the validation harness found reliably (2 mm and up) plus the borderline 1 mm.
     "demo_bumps_mm": (0.0, 1.0, 2.0, 3.0),
     "demo_days_between": 30,
+    # Time-lapse (src/viewer/timelapse.py). Each saved comparison also keeps its smoothed change field on the
+    # FIRST scan's points (data/history/fields/<person>/), so every visit is drawn on the same surface.
+    "fields_dir": "fields",
+    # a first-scan point further than this from the second scan has no counterpart there (a hole, the open
+    # back of the head): drawn gray, not given the value of some distant point. Two vertex spacings (~2.5 mm).
+    "field_max_gap_mm": 5.0,
+    "timelapse_frame_s": 1.2,               # how long each visit stays on screen
+    "timelapse_points": 40000,              # points drawn per view (all of them make a 10 MB GIF)
 }
 
 # ----------------------------------------------------------------------------

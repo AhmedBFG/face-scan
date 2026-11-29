@@ -20,8 +20,10 @@ files are read into it once; they are left where they are, as a backup, and not 
 Privacy (these are face measurements of real people, biometric data):
   * a new person is only stored together with the date they agreed (src/ai/history.py open_history refuses
     otherwise); consent is a statement typed by the operator, nothing here can check it;
+  * every comparison's change field is kept next to the database (data/history/fields/<person>/, numpy files,
+    with the first scan's points: the shape of the face) for the time-lapse;
   * delete_person removes everything this project keeps under the person's NAME: their rows, their old JSON
-    backup and their trend figure. PDF reports are named after scan FILES, not people, so they stay: the
+    backup, their change fields, their trend figure and their time-lapse. PDF reports are named after scan FILES, not people, so they stay: the
     operator is told to remove those by hand;
   * export_csv writes one person's records to a file they can take with them.
 
@@ -31,9 +33,12 @@ matplotlib. No measuring and no plotting happens here.
 import csv
 import json
 import re
+import shutil
 import sqlite3
 from contextlib import closing
 from pathlib import Path
+
+import numpy as np
 
 import config
 
@@ -132,18 +137,55 @@ def consent_date(subject):
     return row and row[0]
 
 
+def fields_dir(subject):
+    """data/history/fields/<subject>/: the change field of every saved comparison, for the time-lapse."""
+    return Path(config.HISTORY["dir"]) / config.HISTORY["fields_dir"] / check_subject(subject)
+
+
+def _field_file(subject, entry):
+    # one file per entry key (date + second scan); characters a file name cannot hold become "_"
+    return fields_dir(subject) / f"{entry['when']}__{re.sub(r'[^A-Za-z0-9._+-]', '_', entry['second_scan'])}.npy"
+
+
+def save_field(subject, entry, field):
+    """Keep one comparison's change field on the first scan's points (report.field_on_first). The points are
+    saved once per person: every entry of a person has the same first scan. float16: 0.001 mm steps at 2 mm,
+    half the size of float32."""
+    d = fields_dir(subject)
+    d.mkdir(parents=True, exist_ok=True)
+    if not (d / "first_scan_points.npy").exists():
+        np.save(d / "first_scan_points.npy", np.asarray(field["points"], dtype=np.float32))
+    np.save(_field_file(subject, entry), np.asarray(field["values"], dtype=np.float16))
+
+
+def load_fields(subject):
+    """(first-scan points, [(entry, values), ...] in date order) for the entries that have a saved field;
+    (None, []) when there are none (entries made before the time-lapse existed have no field)."""
+    h, points = load(subject), fields_dir(subject) / "first_scan_points.npy"
+    if h is None or not points.exists():
+        return None, []
+    frames = [(e, np.load(f).astype(np.float32)) for e in h["entries"] if (f := _field_file(subject, e)).exists()]
+    return np.load(points), frames
+
+
 def delete_person(subject):
     """Remove everything kept under this name: the rows, the old JSON backup (or the database would read it in
-    again if it is ever rebuilt) and the trend figure. Returns what was removed, for the operator to read."""
+    again if it is ever rebuilt), the saved change fields (they include the first scan's points: the shape of
+    the face), the trend figure and the time-lapse. Returns what was removed, for the operator to read."""
     check_subject(subject)
     with closing(_connect()) as con, con:
         n = con.execute("DELETE FROM entries WHERE subject = ?", (subject,)).rowcount
         con.execute("DELETE FROM people WHERE subject = ?", (subject,))
     removed = [f"{n} entries from the database"]
-    for f in (db_path().parent / f"{subject}.json", Path(config.RESULTS_DIR) / f"history_{subject}.png"):
+    results = Path(config.RESULTS_DIR)
+    for f in (db_path().parent / f"{subject}.json", results / f"history_{subject}.png",
+              results / f"timelapse_{subject}.gif", results / f"timelapse_{subject}.png"):
         if f.exists():
             f.unlink()
             removed.append(str(f))
+    if fields_dir(subject).exists():
+        shutil.rmtree(fields_dir(subject))
+        removed.append(str(fields_dir(subject)))
     return removed
 
 

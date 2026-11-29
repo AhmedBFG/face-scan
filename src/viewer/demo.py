@@ -45,7 +45,7 @@ def build_scene(ref, later, noise_floor_mm=None):
     aligned = o3d.geometry.TriangleMesh(later)
     aligned.transform(align.transform)
     aligned.compute_vertex_normals()
-    change, _ = measure_change(ref, aligned, noise_floor_mm, None)
+    change, _, _ = measure_change(ref, aligned, noise_floor_mm, None)
 
     plain = {}
     for name, mesh in (("first", ref), ("second", aligned)):

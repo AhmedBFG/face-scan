@@ -188,6 +188,7 @@ def test_window_builds_and_runs_its_buttons_without_crashing(tmp_path):
         assert str(app.run_btn["state"]) == "disabled"
         app._set_busy(False)
         assert str(app.run_btn["state"]) == "normal" and str(app.pdf_btn["state"]) == "disabled"
+        assert str(app.timelapse_btn["state"]) == "disabled"  # nothing to play before a history is shown
         app.show_history()                                  # no person chosen: a message, no process
         assert "Choose or type" in app.history_text.get("1.0", "end")
         app.pdf = "old.pdf"                                 # a failed run must not leave the earlier PDF openable
