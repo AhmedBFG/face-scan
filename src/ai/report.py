@@ -432,6 +432,12 @@ def limits(analysis):
                    f"The second scan carries a hidden change of {session['bump_mm']:+g} mm on the subject's right cheek "
                    f"and {session['dent_mm']:+g} mm on the left cheek, so the measured values above can be checked against "
                    "it. This report demonstrates the method; it shows no real person and no real scanner.")
+    elif analysis.get("foreign_session"):
+        f = analysis["foreign_session"]
+        out.append(f"The second scan is SIMULATED (a '{f['preset']}' scan with {f['noise_mm']:g} mm of {f['noise_kind']} "
+                   "noise), but it was not made in the same session as the first scan. The change hidden in its own "
+                   "session is not a change against THIS first scan, so no known truth can be given here. This report "
+                   "demonstrates the method; it shows no real person and no real scanner.")
     elif analysis["simulated"]:
         out.append(f"The second scan is SIMULATED: it is the first scan with a {DEMO_BUMP_MM:+g} mm swelling on the "
                    f"subject's right cheek and a {DEMO_DENT_MM:+g} mm dent on the left cheek added on purpose, plus "
@@ -658,13 +664,22 @@ def run(ref_arg=None, later_arg=None, use_llm=None, out_pdf=None, subject=None, 
     ref, ref_path = load_target(ref_arg)
     if subject:
         history.open_history(subject, ref_path.name, when)     # a refused entry stops here, before the work
-    session = None
+    session = foreign = None
     if later_arg:
         later, later_path = load_target(later_arg)
         later_file, later_stem = later_path.name, later_path.stem
         sidecar = later_path.with_suffix(".sim.json")          # a scan from src/synthetic/scan_session.py says so
         if sidecar.exists():
-            session = json.loads(sidecar.read_text())
+            s = json.loads(sidecar.read_text())
+            # Its hidden change is only true against the first scan of the SAME session (both files carry the same
+            # description, renamed copies too). Against any other first scan it is still simulated, but has no truth.
+            # shortcut: the description cannot tell A from B, so a session's B used as the first scan and its A as the
+            # later one would read the truth reversed; scan_session always makes A the first scan.
+            ref_side = ref_path.with_suffix(".sim.json")
+            if ref_side.exists() and json.loads(ref_side.read_text()) == s:
+                session = s
+            else:
+                foreign = s
     else:
         later, later_file, later_stem = demo_later_scan(ref), f"{ref_path.name} with a simulated change", "demo"
     out = out_dir_for(ref_path)
@@ -673,10 +688,11 @@ def run(ref_arg=None, later_arg=None, use_llm=None, out_pdf=None, subject=None, 
     lm = saved.get("landmarks", {})
     analysis = compare_scans(
         ref, later, ref_file=ref_path.name, later_file=later_file, scale=scale_of(ref_path),
-        simulated=not later_arg or session is not None, heatmap_png=out / "m5_heatmap.png",
+        simulated=not later_arg or session is not None or foreign is not None, heatmap_png=out / "m5_heatmap.png",
         noise_floor_mm=saved.get("validation", {}).get("noise_floor_mm"),
         landmark_jitter=lm.get("noise_floor_mm"), landmark_usable=lm.get("usable"), session=session,
         floor_noise=_floor_noise(saved))
+    analysis["foreign_session"] = foreign
     interp = interpretation(analysis, use_llm)
     pdf = write_pdf(analysis, interp, out_pdf or config.REPORTS_DIR / f"{ref_path.stem}_vs_{later_stem}.pdf")
     update_summary(out, ref_path, ref, "report", {

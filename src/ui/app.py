@@ -66,6 +66,11 @@ def history_args(subject, demo, use_llm):
     return ["-m", "src.ai.history"] + (["--demo"] if demo else [subject]) + (["--llm"] if use_llm else [])
 
 
+def folder_args(folder, subject, use_llm):
+    """Arguments after `python` for src.ai.folder: every scan of one person's folder against the earliest one."""
+    return ["-m", "src.ai.folder", folder, "--subject", subject] + ([] if use_llm else ["--no-llm"])
+
+
 def validation_args(first, noise_mm=None, noise_kind=None):
     """Arguments after `python` for src.viewer.validation_figure: the simulated bumps and no-change scans
     that measure the noise floor of the first scan's mesh (it fills the 'validation' part of summary.json).
@@ -178,7 +183,7 @@ def format_report(section):
     if truth_line(section):
         lines += ["", truth_line(section)]
     elif section["simulated"]:
-        lines += ["", "The second scan is SIMULATED (a known bump and dent were added on purpose)."]
+        lines += ["", "The second scan is SIMULATED (the PDF's Limits say how)."]
     return "\n".join(lines)
 
 
@@ -368,16 +373,18 @@ class App(tk.Tk):
         self.hist_box = ttk.Combobox(f, textvariable=self.hist_subject, width=28)
         self.hist_box.grid(row=0, column=1, sticky="w")
         self._button(f, "Refresh list", self.refresh_subjects, row=0, column=2, sticky="w", padx=px(8))
-        ttk.Checkbutton(f, text="Let a language model rewrite the trend sentence (off by default: it "
-                                "once passed a false claim)",
+        ttk.Checkbutton(f, text="Let a language model rewrite the trend sentence, and in folder mode the reports' "
+                                "interpretation (off by default: it once passed a false claim)",
                         variable=self.hist_llm).grid(row=1, column=0, columnspan=3, sticky="w", padx=px(10))
         row = ttk.Frame(f)
         row.grid(row=2, column=0, columnspan=3, sticky="w", padx=px(10), pady=px(8))
         show = ttk.Button(row, text="Show history", style="Primary.TButton", command=self.show_history)
         demo = ttk.Button(row, text="Simulated demo history", command=lambda: self.show_history(demo=True))
+        self.folder_btn = ttk.Button(row, text="Add a folder of scans...", command=self.add_folder)
         show.pack(side="left", padx=(0, px(8)))
         demo.pack(side="left")
-        self.busy_buttons += [show, demo]
+        self.folder_btn.pack(side="left", padx=(px(16), 0))
+        self.busy_buttons += [show, demo, self.folder_btn]
         body = ttk.Frame(f)
         body.grid(row=3, column=0, columnspan=3, sticky="nsew", padx=px(10), pady=(0, px(10)))
         body.columnconfigure(0, weight=1)
@@ -601,6 +608,26 @@ class App(tk.Tk):
             return
         self._demo_history = demo
         self._start(history_args(subject, demo, self.hist_llm.get()), "Reading the history...", self._history_done)
+
+    def add_folder(self):
+        """Folder mode: every scan in a folder compared with the earliest one and added to this person's history
+        (src.ai.folder). Dates come from the file names (name_YYYY-MM-DD.ply)."""
+        subject = self.hist_subject.get().strip()
+        if not subject:
+            self._show_text(self.history_text, "Type the person's name first, then choose their folder of scans.\n"
+                                               "Put the date in each file name, e.g. anna_2026-01-15.ply.")
+            return
+        folder = filedialog.askdirectory(initialdir=config.DATA_DIR, title=f"Folder with the scans of {subject}")
+        if not folder:
+            return
+        self._demo_history = False
+        self._show_text(self.history_text, f"Comparing every scan in {folder} with the earliest one...")
+        self._start(folder_args(folder, subject, self.hist_llm.get()),
+                    "Folder mode: about a minute per scan...", self._folder_done)
+
+    def _folder_done(self, res):
+        self.refresh_subjects()                        # a new person now has a history
+        self._history_done(res)
 
     def _history_done(self, res):
         code, out, err = res

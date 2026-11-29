@@ -257,8 +257,8 @@ class Dashboard(ttk.Frame):
         self.reveal.grid_remove()
         if self._truth:
             self.reveal.grid(row=2, column=0, sticky="w", pady=(8, 0))
-        elif data["simulated"]:              # the simulated demo hides nothing: say at once what was added
-            self.simulated.configure(text="The second scan is SIMULATED: a known bump and dent were added on purpose.")
+        elif data["simulated"]:              # the demo, or a simulated scan from another session: no truth to hide
+            self.simulated.configure(text="The second scan is SIMULATED (the PDF's Limits say how).")
             self.simulated.grid(row=2, column=0, sticky="ew", pady=(8, 0))
         self.says_text.configure(text=data["says"])
         self.source.configure(text=data["source"])

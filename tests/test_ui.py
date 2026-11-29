@@ -9,7 +9,7 @@ from pathlib import Path
 
 from PIL import Image
 
-from src.ui.app import (App, compare_args, dashboard, format_floor, format_report, history_args, mesh_choices,
+from src.ui.app import (App, compare_args, dashboard, folder_args, format_floor, format_report, history_args, mesh_choices,
                         parse_session, project_path, session_args, session_scans_text, summary_file, tail,
                         truth_line, validation_args)
 
@@ -30,6 +30,12 @@ def test_compare_args_all_options():
     a = compare_args("a.ply", "b.ply", False, "anna", "2026-03-01")
     assert a == ["-m", "src.ai.report", "a.ply", "b.ply", "--no-llm", "--subject", "anna", "--date", "2026-03-01"]
     assert "--date" not in compare_args("a.ply", "b.ply", True, "", "2026-03-01")      # a date needs a person
+
+
+def test_folder_args():
+    assert folder_args("C:/visits/anna", "anna", False) == ["-m", "src.ai.folder", "C:/visits/anna", "--subject", "anna",
+                                                             "--no-llm"]
+    assert folder_args("v", "anna", True)[-1] == "anna"
 
 
 def test_history_args():

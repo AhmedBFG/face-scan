@@ -56,6 +56,20 @@ def test_a_session_writes_two_different_scan_files_with_the_truth_beside_them(he
     assert hole_report(a)["n_holes"] >= 1                             # the poor scanner leaves a hole at the chin
 
 
+def test_the_hidden_truth_is_only_used_against_the_first_scan_of_its_own_session(head, tmp_path, monkeypatch):
+    """Found while building folder mode: the report trusted any scan's .sim.json, so a scan from ANOTHER session
+    (easy to mix up in a folder of visits) was reported with a hidden change it does not have against this first scan."""
+    from src.ai import report
+    monkeypatch.setattr(config, "RESULTS_DIR", tmp_path / "results")
+    s1 = scan_session.make_session(head, "good scanner", "head", seed=11, out_dir=tmp_path)
+    s2 = scan_session.make_session(head, "good scanner", "head", seed=12, out_dir=tmp_path)
+    own, _ = report.run(s1["first"], s1["second"], use_llm=False, out_pdf=tmp_path / "own.pdf")
+    assert own["session"] == s1 and own["foreign_session"] is None
+    other, _ = report.run(s1["first"], s2["second"], use_llm=False, out_pdf=tmp_path / "other.pdf")
+    assert other["session"] is None and other["simulated"] and other["foreign_session"] == s2
+    assert any("not made in the same session" in line for line in report.limits(other))
+
+
 def test_a_good_scanner_has_no_hole_the_same_seed_repeats_and_files_are_never_overwritten(head, tmp_path):
     t1 = scan_session.make_session(head, "good scanner", "head", seed=5, out_dir=tmp_path)
     t2 = scan_session.make_session(head, "good scanner", "head", seed=5, out_dir=tmp_path)

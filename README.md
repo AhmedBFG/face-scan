@@ -414,6 +414,36 @@ The figure shows the 112x112 crop of each head that goes into the network, the c
 scan with its similarity, and the similarity between the heads. Look at the crops first: they must be
 upright with the eyes on one level, otherwise the template points are wrong.
 
+### Folder mode: a whole series of visits in one go
+
+```powershell
+face3d\Scripts\python.exe -m src.ai.folder data\visits\anna --subject anna --no-llm
+```
+
+Or in the window: History tab, type the name, **Add a folder of scans...**. Put all scans of one person in one
+folder with the date in each file name (`anna_2026-01-15.ply`; a file without a date gets the date the file was
+last changed, and the output says so, because that may be the day it was copied). `src/ai/folder.py` measures
+nothing itself; it chains the existing tools: the EARLIEST scan becomes the first scan, its noise floor is
+measured if it has none yet (about 20 s, simulated), every later scan is compared with it (its own PDF and one
+history entry) and at the end the history table and trend figure are made. A person whose history already uses
+another first scan is refused before any work starts. About a minute per scan; the window stops a job after
+15 minutes (`config.UI["job_timeout_s"]`), so a folder of more than about 12 scans belongs on the command line.
+
+Found while building it: the report trusted any simulated scan's `.sim.json` (its hidden change), but that truth
+only holds against the first scan of the SAME session. In a folder of visits scans from different sessions are
+easily mixed, and the report would have claimed a known change that is not there. Now the truth is used only when
+the first scan carries the same description; otherwise the scan is still marked simulated, and the report says
+that no known truth can be given (test in `tests/test_scan_session.py`).
+
+Run on three simulated visits of HUTUBS pp10 (`data/visits_demo/`, person `folder-demo`, about 3 minutes):
+January = a good-scanner scan (the first scan; its floor was measured: 0.36 mm), February = a scan of the same
+head from a *typical* scanner (smooth noise) with NO change against January, March = January's own session
+partner with the hidden +3 / -2 mm change. March: 2.5 mm outward near the right cheek, 1.6 mm inward near the left
+cheek, both correct. February: 0.9 mm out and in, reported ABOVE the noise floor, although nothing changed. That is
+the noise sweep's warning showing up in a history: the floor was measured with gentle independent noise, and a
+scanner with smooth noise produces about three times larger false changes. A history is only as good as the noise
+floor of the scanner that made ALL its scans, so one person's visits should come from one scanner.
+
 ## Milestone 7b: anomaly detector (stretch)
 
 What it does: trains a small autoencoder on what "nothing changed" looks like and compares it honestly with
