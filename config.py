@@ -388,6 +388,7 @@ UI = {
 # ----------------------------------------------------------------------------
 HISTORY = {
     "dir": DATA_DIR / "history",            # inside data/: git-ignored, the records are biometric data
+    "db_file": "history.db",                # the SQLite database in that folder (src/ai/history_store.py)
     # --demo: a swelling growing over four simulated visits. Starts at 0 (noise only) and uses the
     # heights the validation harness found reliably (2 mm and up) plus the borderline 1 mm.
     "demo_bumps_mm": (0.0, 1.0, 2.0, 3.0),

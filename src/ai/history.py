@@ -6,10 +6,11 @@ show how the change developed over time.
     face3d\\Scripts\\python.exe -m src.ai.history anna --llm    # the local LLM may rewrite the trend sentence
     face3d\\Scripts\\python.exe -m src.ai.history --demo        # simulated series on head_mm.ply (~1 min)
 
-Storage: one JSON file per person, data/history/<subject>.json (config.HISTORY). JSON and not SQLite
-because a history is a few dozen small records: it needs no queries, and a text file can be opened
-and checked by hand. The folder is inside data/, which git ignores: the records hold face
-measurements of a person and must never be committed.
+Storage: an SQLite database, data/history/history.db (src/ai/history_store.py). It started as one JSON file
+per person; a database keeps every person in one file that any SQLite tool can search, makes each save one
+transaction (a crash never leaves half a record), and lets the key (person, later scan, date) enforce the
+replace rule below. The folder is inside data/, which git ignores: the records hold face measurements of a
+person and must never be committed.
 
 Every entry is one comparison of a later scan against the SAME first scan (the baseline). Only then
 do the numbers form a series: a history refuses an entry measured against a different first scan.
@@ -24,8 +25,6 @@ A trend line through points that are within the noise floor is not a trend. Not 
 
 import argparse
 import json
-import os
-import re
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
@@ -35,19 +34,9 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 import config
+from src.ai import history_store as store
+from src.ai.history_store import HistoryError, load      # noqa: F401  (report.py and the tests use history.HistoryError / history.load)
 from src.viewer import plotting as P
-
-
-class HistoryError(ValueError):
-    """An entry was refused: bad subject name, bad date, or a different first scan."""
-
-
-def history_path(subject):
-    """data/history/<subject>.json. The name becomes a file name, so only letters, digits, - and _
-    are allowed (a name like '..\\\\x' must not be able to write outside the folder)."""
-    if not re.fullmatch(r"[A-Za-z0-9_-]+", subject or ""):
-        raise HistoryError(f"subject name {subject!r}: use only letters, digits, '-' and '_'")
-    return config.HISTORY["dir"] / f"{subject}.json"
 
 
 def scan_date(when=None):
@@ -98,25 +87,11 @@ def entry_from(analysis, when=None):
     }
 
 
-def load(subject):
-    """{subject, reference, entries} or None when this person has no history yet. A damaged file
-    raises (json error) instead of being treated as empty, so it is never silently overwritten."""
-    f = history_path(subject)
-    return json.loads(f.read_text()) if f.exists() else None
-
-
 def add_entry(subject, analysis, when=None):
     """Add one comparison to the person's history and save it. Returns the history."""
     history = open_history(subject, analysis["reference"]["file"], when)
-    entry = entry_from(analysis, when)
-    same = lambda e: (e["second_scan"], e["when"]) == (entry["second_scan"], entry["when"])
-    history["entries"] = sorted([e for e in history["entries"] if not same(e)] + [entry], key=lambda e: e["when"])
-    f = history_path(subject)
-    f.parent.mkdir(parents=True, exist_ok=True)
-    tmp = f.with_suffix(".tmp")
-    tmp.write_text(json.dumps(history, indent=2))
-    os.replace(tmp, f)              # the old file stays whole if the program dies while writing
-    return history
+    store.save_entry(subject, history["reference"], entry_from(analysis, when))
+    return load(subject)
 
 
 def table(history):

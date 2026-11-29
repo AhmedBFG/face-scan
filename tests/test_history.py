@@ -1,10 +1,14 @@
 """Milestone 7 tests: the history tracker. Hand-made analyses and a temporary folder, so no mesh is
 needed and the real data/history is never touched."""
 
+import json
+import sqlite3
+from contextlib import closing
+
 import pytest
 
 import config
-from src.ai import history
+from src.ai import history, history_store
 from test_report import analysis
 
 
@@ -17,6 +21,28 @@ def scan(file, compared=True):
     a = analysis(compared=compared)
     a["later"]["file"] = file
     return a
+
+
+def test_the_history_is_one_sqlite_database_with_searchable_columns():
+    assert history_store.subjects() == [] and not history_store.db_path().exists()   # nothing saved: no empty database
+    history.add_entry("bert", scan("b.ply"), "2026-02-01")
+    history.add_entry("anna", scan("a.ply"), "2026-01-01")
+    assert history_store.subjects() == ["anna", "bert"]
+    with closing(sqlite3.connect(history_store.db_path())) as con:                    # any SQLite tool can read it
+        rows = con.execute("SELECT subject, when_date, second_scan, outward_mm FROM entries ORDER BY subject").fetchall()
+    assert [r[:3] for r in rows] == [("anna", "2026-01-01", "a.ply"), ("bert", "2026-02-01", "b.ply")]
+    assert rows[0][3] == scan("a.ply")["change"]["outward"]["mm"]
+
+
+def test_old_json_histories_are_read_in_once_and_the_files_are_kept():
+    old = {"subject": "carla", "reference": analysis()["reference"]["file"],
+           "entries": [history.entry_from(scan("x.ply"), "2025-12-01")]}
+    folder = config.HISTORY["dir"]
+    folder.mkdir(parents=True)
+    (folder / "carla.json").write_text(json.dumps(old))
+    assert history_store.subjects() == ["carla"]                                      # read into the new database
+    assert history.load("carla") == old and (folder / "carla.json").exists()          # same content, file kept as backup
+    assert len(history.add_entry("carla", scan("y.ply"), "2026-01-01")["entries"]) == 2
 
 
 def test_entries_are_kept_in_date_order_and_a_repeated_scan_is_replaced():

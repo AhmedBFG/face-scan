@@ -331,14 +331,20 @@ face3d\Scripts\python.exe -m src.ai.history anna       # table + results/history
 face3d\Scripts\python.exe -m src.ai.history --demo     # simulated series, results/head_mm/m7_history.png (~1 min)
 ```
 
-`--subject` on the report adds that comparison to `data/history/<subject>.json`; `--date` is the day of the
-second scan (default today). The file holds face measurements of a person and sits inside `data/`, which git
-ignores. Only numbers are stored, never meshes or pictures.
+`--subject` on the report adds that comparison to the person's history in the SQLite database
+`data/history/history.db` (`src/ai/history_store.py`); `--date` is the day of the second scan (default today).
+The database holds face measurements of people and sits inside `data/`, which git ignores. Only numbers are
+stored, never meshes or pictures.
 
 Why these choices:
 
-- **JSON, not SQLite.** A history is a few dozen small records. It needs no queries, and a text file can be
-  opened and checked by hand.
+- **SQLite, after starting with one JSON file per person.** SQLite comes with Python (nothing installed, no
+  server, one file). Every person is in one place, a save is one transaction (a crash never leaves half a
+  record), the table key (person, later scan, date) enforces the replace rule below, and any SQLite tool
+  (e.g. DB Browser for SQLite) can search it. Two tables: `people` (name, first scan) and `entries` (one row
+  per comparison: date, later scan, verdict, largest outward / inward change, noise floor, and the whole
+  record as JSON). The old `data/history/*.json` files were read in once when the database was created
+  (all three people checked: identical) and are kept as a backup; they are no longer read.
 - **One baseline per history.** Every entry is a later scan against the same first scan; an entry measured
   against a different first scan is refused, because the numbers would not form one series.
 - **Analysing the same later scan again with the same date replaces its entry**, so a re-run does not double

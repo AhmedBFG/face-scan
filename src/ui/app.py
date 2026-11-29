@@ -29,6 +29,7 @@ from pathlib import Path
 from tkinter import filedialog, ttk
 
 import config
+from src.ai import history_store
 from src.ai.numbers import change_decimals
 from src.ui import widgets
 from src.ui.widgets import C, Dashboard, ImageView
@@ -395,8 +396,7 @@ class App(tk.Tk):
             var.set(path)
 
     def refresh_subjects(self):
-        d = config.HISTORY["dir"]
-        self.hist_box["values"] = sorted(p.stem for p in d.glob("*.json")) if d.exists() else []
+        self.hist_box["values"] = history_store.subjects()
 
     @staticmethod
     def _show_text(widget, text):
