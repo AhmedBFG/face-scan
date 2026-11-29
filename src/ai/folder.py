@@ -56,16 +56,16 @@ def _has_floor(first):
     return summary.exists() and json.loads(summary.read_text()).get("validation", {}).get("noise_floor_mm") is not None
 
 
-def run(folder, subject, use_llm=None, measure_floor=True, log=print):
-    """Compare every scan of `folder` with the earliest one and add each to `subject`'s history.
-    Returns (history, trend figure path)."""
+def run(folder, subject, use_llm=None, measure_floor=True, log=print, consent_date=None):
+    """Compare every scan of `folder` with the earliest one and add each to `subject`'s history (a new person
+    needs `consent_date`, the day they agreed). Returns (history, trend figure path)."""
     from src.ai import report                         # heavy imports (Open3D, MediaPipe) only when it runs
     from src.viewer import validation_figure
 
     check_subject(subject)
     scans = plan(folder)
     (first, first_day, _), later = scans[0], scans[1:]
-    history.open_history(subject, first.name)         # a refused person stops here, before any work
+    history.open_history(subject, first.name, consent_date=consent_date)   # a refused person stops here, before any work
     log(f"{len(scans)} scans of {subject}. First scan (baseline): {first.name}, {first_day}")
     for p, when, from_name in scans:
         if not from_name:
@@ -76,7 +76,8 @@ def run(folder, subject, use_llm=None, measure_floor=True, log=print):
         log(f"  noise floor {floor:.2f} mm")
     for i, (p, when, _) in enumerate(later, 1):
         log(f"[{i}/{len(later)}] {when}  {p.name}: comparing with the first scan...")
-        analysis, pdf = report.run(str(first), str(p), use_llm=use_llm, subject=subject, when=when)
+        analysis, pdf = report.run(str(first), str(p), use_llm=use_llm, subject=subject, when=when,
+                                   consent_date=consent_date)
         ch = analysis["change"]
         log(f"  quality {analysis['quality']['verdict'].upper()}; " + (
             "the scans could not be lined up" if ch is None else
@@ -100,9 +101,12 @@ def main():
     ap.add_argument("--subject", required=True, help="the person's name in the history (letters, digits, - and _)")
     ap.add_argument("--no-llm", action="store_true", help="template text only, contact no language model")
     ap.add_argument("--no-floor", action="store_true", help="do not measure a missing noise floor first")
+    ap.add_argument("--consent", action="store_true", help="the person agreed to be stored (needed for a new person; "
+                                                           "recorded with today's date)")
     args = ap.parse_args()
     try:
-        run(args.folder, args.subject, use_llm=False if args.no_llm else None, measure_floor=not args.no_floor)
+        run(args.folder, args.subject, use_llm=False if args.no_llm else None, measure_floor=not args.no_floor,
+            consent_date=date.today().isoformat() if args.consent else None)
     except HistoryError as e:
         raise SystemExit(f"nothing was done: {e}")
 

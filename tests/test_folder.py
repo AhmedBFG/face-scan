@@ -49,11 +49,11 @@ def test_a_folder_that_cannot_make_a_history_is_refused(tmp_path):
 
 
 def fake_report(calls):
-    def run(ref, later, use_llm=None, subject=None, when=None):
+    def run(ref, later, use_llm=None, subject=None, when=None, consent_date=None):
         calls.append((Path(ref).name, Path(later).name, when))
         a = analysis()
         a["reference"]["file"], a["later"]["file"] = Path(ref).name, Path(later).name
-        history.add_entry(subject, a, when)
+        history.add_entry(subject, a, when, consent_date)
         return a, Path("x.pdf")
     return run
 
@@ -65,7 +65,7 @@ def test_every_later_scan_is_compared_with_the_first_and_added_to_the_history(tm
     monkeypatch.setattr(folder, "_has_floor", lambda first: False)
     monkeypatch.setattr(validation_figure, "run", lambda mesh: floors.append(Path(mesh).name) or {"noise_floor_mm": 0.5})
     lines = []
-    h, png = folder.run(d, "anna", use_llm=False, log=lines.append)
+    h, png = folder.run(d, "anna", use_llm=False, log=lines.append, consent_date="2026-01-01")
     assert floors == ["anna_2026-01-01.ply"]                                       # the missing floor was measured first
     assert calls == [("anna_2026-01-01.ply", "anna_2026-02-01.ply", "2026-02-01"),
                      ("anna_2026-01-01.ply", "anna_2026-03-01.ply", "2026-03-01")]
@@ -77,9 +77,11 @@ def test_a_person_measured_against_another_first_scan_is_refused_before_any_work
     d = make(tmp_path / "anna", "anna_2026-01-01.ply", "anna_2026-02-01.ply")
     a = analysis()
     a["reference"]["file"] = "some_other_first_scan.ply"
-    history.add_entry("anna", a, "2025-06-01")
+    history.add_entry("anna", a, "2025-06-01", consent_date="2025-06-01")
     calls = []
     monkeypatch.setattr(report, "run", fake_report(calls))
     with pytest.raises(HistoryError, match="different first scans"):
         folder.run(d, "anna", use_llm=False, log=lambda line: None)
+    with pytest.raises(HistoryError, match="only stored after they agreed"):      # a new person without consent
+        folder.run(d, "bert", use_llm=False, log=lambda line: None)
     assert calls == []

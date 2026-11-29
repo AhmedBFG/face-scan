@@ -26,7 +26,7 @@ import threading
 import time
 import tkinter as tk
 from pathlib import Path
-from tkinter import filedialog, ttk
+from tkinter import filedialog, messagebox, ttk
 
 import config
 from src.ai import history_store
@@ -46,9 +46,10 @@ HEADLINE = {"pass": "Scans are fine to compare", "warn": "Compare with care", "f
 # ----------------------------------------------------------------------------
 # Pure helpers (no window needed, tested in tests/test_ui.py)
 # ----------------------------------------------------------------------------
-def compare_args(first, second, use_llm, subject, date):
+def compare_args(first, second, use_llm, subject, date, consent=False):
     """Arguments after `python` for src.ai.report. A blank first scan means the default mesh and a blank
-    second scan means a simulated change (the report's own behaviour). A date only matters with a subject."""
+    second scan means a simulated change (the report's own behaviour). A date and consent only matter with
+    a subject (consent: a new person agreed to be stored)."""
     args = ["-m", "src.ai.report", first or str(config.DEFAULT_MESH)]
     if second:
         args.append(second)
@@ -58,6 +59,8 @@ def compare_args(first, second, use_llm, subject, date):
         args += ["--subject", subject]
         if date:
             args += ["--date", date]
+        if consent:
+            args.append("--consent")
     return args
 
 
@@ -66,9 +69,15 @@ def history_args(subject, demo, use_llm):
     return ["-m", "src.ai.history"] + (["--demo"] if demo else [subject]) + (["--llm"] if use_llm else [])
 
 
-def folder_args(folder, subject, use_llm):
+def folder_args(folder, subject, use_llm, consent=False):
     """Arguments after `python` for src.ai.folder: every scan of one person's folder against the earliest one."""
-    return ["-m", "src.ai.folder", folder, "--subject", subject] + ([] if use_llm else ["--no-llm"])
+    return (["-m", "src.ai.folder", folder, "--subject", subject] + ([] if use_llm else ["--no-llm"])
+            + (["--consent"] if consent else []))
+
+
+CONSENT_QUESTION = ("{name} has no history yet.\n\nHas {name} agreed that their face measurements are stored on this "
+                    "computer? Their consent is recorded with today's date. Their history can be exported or deleted "
+                    "at any time on the History tab.")
 
 
 def validation_args(first, noise_mm=None, noise_kind=None):
@@ -381,10 +390,14 @@ class App(tk.Tk):
         show = ttk.Button(row, text="Show history", style="Primary.TButton", command=self.show_history)
         demo = ttk.Button(row, text="Simulated demo history", command=lambda: self.show_history(demo=True))
         self.folder_btn = ttk.Button(row, text="Add a folder of scans...", command=self.add_folder)
+        export = ttk.Button(row, text="Export to CSV...", command=self.export_person)
+        delete = ttk.Button(row, text="Delete this person...", command=self.delete_person)
         show.pack(side="left", padx=(0, px(8)))
         demo.pack(side="left")
         self.folder_btn.pack(side="left", padx=(px(16), 0))
-        self.busy_buttons += [show, demo, self.folder_btn]
+        export.pack(side="left", padx=(px(16), px(8)))
+        delete.pack(side="left")
+        self.busy_buttons += [show, demo, self.folder_btn, export, delete]
         body = ttk.Frame(f)
         body.grid(row=3, column=0, columnspan=3, sticky="nsew", padx=px(10), pady=(0, px(10)))
         body.columnconfigure(0, weight=1)
@@ -482,9 +495,21 @@ class App(tk.Tk):
         self.second.set("")
         self.run_compare()
 
+    def _consent(self, subject):
+        """(go on, consent given): a new person is asked about once; someone already stored needs nothing."""
+        if not subject or subject in history_store.subjects():
+            return True, False
+        yes = messagebox.askyesno("Consent", CONSENT_QUESTION.format(name=subject), parent=self)
+        return yes, yes
+
     def run_compare(self):
         first, second = self.first.get().strip(), self.second.get().strip()
-        args = compare_args(first, second, self.use_llm.get(), self.subject.get().strip(), self.date.get().strip())
+        subject = self.subject.get().strip()
+        go, consent = self._consent(subject)
+        if not go:
+            self._show_message(f"Nothing was done: {subject} is only stored after they agreed.")
+            return
+        args = compare_args(first, second, self.use_llm.get(), subject, self.date.get().strip(), consent)
         self._summary = summary_file(first)
         self._start(args, "Comparing (the first run loads models, this can take a minute)...", self._compare_done)
 
@@ -620,10 +645,52 @@ class App(tk.Tk):
         folder = filedialog.askdirectory(initialdir=config.DATA_DIR, title=f"Folder with the scans of {subject}")
         if not folder:
             return
+        go, consent = self._consent(subject)
+        if not go:
+            self._show_text(self.history_text, f"Nothing was done: {subject} is only stored after they agreed.")
+            return
         self._demo_history = False
         self._show_text(self.history_text, f"Comparing every scan in {folder} with the earliest one...")
-        self._start(folder_args(folder, subject, self.hist_llm.get()),
+        self._start(folder_args(folder, subject, self.hist_llm.get(), consent),
                     "Folder mode: about a minute per scan...", self._folder_done)
+
+    def _stored_person(self):
+        """The chosen person if they have a history, else None (and a message saying so)."""
+        subject = self.hist_subject.get().strip()
+        if subject in history_store.subjects():
+            return subject
+        self._show_text(self.history_text, "Choose a person who has a history first.")
+        return None
+
+    def export_person(self):
+        """Everything stored about one person as a CSV file (opens in Excel), for them to take with them."""
+        subject = self._stored_person()
+        if not subject:
+            return
+        path = filedialog.asksaveasfilename(defaultextension=".csv", initialfile=f"history_{subject}.csv",
+                                            filetypes=[("CSV file", "*.csv")], title=f"Export the history of {subject}")
+        if path:
+            n = history_store.export_csv(subject, path)
+            self._show_text(self.history_text, f"Wrote {n} rows about {subject} to {path}.\n\nThe file holds face "
+                                               f"measurements: give it only to {subject}.")
+
+    def delete_person(self):
+        """Delete everything stored under one name, after a clear warning (it cannot be undone)."""
+        subject = self._stored_person()
+        if not subject:
+            return
+        n = len(history_store.load(subject)["entries"])
+        if not messagebox.askyesno("Delete this person", f"Delete everything stored about {subject}?\n\nThis removes "
+                                   f"their {n} history entries, their old backup file and their trend figure. It cannot "
+                                   "be undone.\n\nPDF reports in reports/ are named after scan files, not people, and "
+                                   "are NOT removed: delete those by hand.", icon="warning", parent=self):
+            return
+        removed = history_store.delete_person(subject)
+        self.refresh_subjects()
+        self.hist_subject.set("")
+        self.history_img.set(None)
+        self._show_text(self.history_text, f"Deleted {subject}: " + "; ".join(removed) +
+                        "\n\nPDF reports in reports/ were not removed: delete those by hand.")
 
     def _folder_done(self, res):
         self.refresh_subjects()                        # a new person now has a history

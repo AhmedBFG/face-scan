@@ -472,6 +472,18 @@ def limits(analysis):
     return out
 
 
+# What the report says about the data it is made from (face measurements are biometric data).
+PRIVACY = (
+    "This report, the numbers behind it and any history are kept only on this computer (reports/, results/ and "
+    "data/history/history.db). Nothing is uploaded.",
+    "If a language model wrote the interpretation, only the short list of computed numbers was sent to it, never a "
+    "scan, a picture or a name.",
+    "A person is only added to a history once their consent is recorded. Their history can be exported as a CSV "
+    "file or deleted completely (History tab, or src.ai.history NAME --export FILE / --delete).",
+    "Face measurements are biometric data: share this report only with the person it is about.",
+)
+
+
 # The look of the presentation and the app (navy, violet, lavender), kept light enough to print: the page is white,
 # only the header band is dark.
 NAVY, VIOLET, LAVENDER, STRIPE, GREY = "#0c1f66", "#7c5cfa", "#c4b5fd", "#f4f2ff", "#6b7280"
@@ -642,6 +654,10 @@ def write_pdf(analysis, interp, path):
     for text in limits(analysis) + list(analysis["notes"]):
         story.append(Paragraph("&bull; " + escape(text), body))
 
+    story.append(Paragraph("Privacy", h2))
+    for text in PRIVACY:
+        story.append(Paragraph("&bull; " + escape(text), body))
+
     SimpleDocTemplate(str(path), pagesize=A4, leftMargin=20 * mm, rightMargin=20 * mm, topMargin=16 * mm,
                       bottomMargin=16 * mm, title="Face scan comparison report").build(
         story, onFirstPage=lambda c, d: _decorate(c, d, stamp, True), onLaterPages=lambda c, d: _decorate(c, d, stamp, False))
@@ -657,13 +673,13 @@ def _floor_noise(saved):
     return None if not s else {"mm": s["sensor_noise_mm"], "kind": s.get("noise_kind", "independent")}
 
 
-def run(ref_arg=None, later_arg=None, use_llm=None, out_pdf=None, subject=None, when=None):
+def run(ref_arg=None, later_arg=None, use_llm=None, out_pdf=None, subject=None, when=None, consent_date=None):
     """Compare (or simulate) and write heatmap, PDF and summary. Returns (analysis, pdf path).
     With `subject` the comparison is also added to that person's history (src/ai/history.py), dated
-    `when` (YYYY-MM-DD, the day of the second scan; default today)."""
+    `when` (YYYY-MM-DD, the day of the second scan; default today). A new person needs `consent_date`."""
     ref, ref_path = load_target(ref_arg)
     if subject:
-        history.open_history(subject, ref_path.name, when)     # a refused entry stops here, before the work
+        history.open_history(subject, ref_path.name, when, consent_date)   # a refused entry stops here, before the work
     session = foreign = None
     if later_arg:
         later, later_path = load_target(later_arg)
@@ -702,7 +718,7 @@ def run(ref_arg=None, later_arg=None, use_llm=None, out_pdf=None, subject=None, 
         "interpretation_source": interp["source"], "interpretation": interp["text"],
         "interpretation_note": interp["note"], "pdf": str(pdf)})
     if subject:
-        history.add_entry(subject, analysis, when)
+        history.add_entry(subject, analysis, when, consent_date)
     return analysis, pdf
 
 
@@ -714,10 +730,13 @@ def main():
     ap.add_argument("--out", help="PDF path (default: reports/<first>_vs_<second>.pdf)")
     ap.add_argument("--subject", help="also add this comparison to the history of this person (src.ai.history)")
     ap.add_argument("--date", help="day of the second scan for the history, YYYY-MM-DD (default: today)")
+    ap.add_argument("--consent", action="store_true", help="the person agreed to be stored (needed the first time "
+                                                           "a person is added; recorded with today's date)")
     args = ap.parse_args()
     try:
         analysis, pdf = run(args.first, args.second, use_llm=False if args.no_llm else None, out_pdf=args.out,
-                            subject=args.subject, when=args.date)
+                            subject=args.subject, when=args.date,
+                            consent_date=f"{datetime.now():%Y-%m-%d}" if args.consent else None)
     except history.HistoryError as e:            # bad subject name / date, or a different first scan
         raise SystemExit(f"nothing was done, the history refused the entry: {e}")
     print(f"quality: {analysis['quality']['verdict'].upper()}")

@@ -1,10 +1,14 @@
 """History tracker (milestone 7, stretch): keep the result of every comparison of one person and
 show how the change developed over time.
 
-    face3d\\Scripts\\python.exe -m src.ai.report first_mm.ply later_mm.ply --subject anna --date 2026-11-16
+    face3d\\Scripts\\python.exe -m src.ai.report first_mm.ply later_mm.ply --subject anna --date 2026-11-16 --consent
     face3d\\Scripts\\python.exe -m src.ai.history anna          # table + results/history_anna.png + trend sentence
     face3d\\Scripts\\python.exe -m src.ai.history anna --llm    # the local LLM may rewrite the trend sentence
     face3d\\Scripts\\python.exe -m src.ai.history --demo        # simulated series on head_mm.ply (~1 min)
+    face3d\\Scripts\\python.exe -m src.ai.history anna --export anna.csv    # everything stored about anna, for anna
+    face3d\\Scripts\\python.exe -m src.ai.history anna --delete             # asks for the name again, then deletes
+
+--consent is needed the first time a person is stored: it records that they agreed, with today's date.
 
 Storage: an SQLite database, data/history/history.db (src/ai/history_store.py). It started as one JSON file
 per person; a database keeps every person in one file that any SQLite tool can search, makes each save one
@@ -47,12 +51,18 @@ def scan_date(when=None):
         raise HistoryError(f"date {when!r}: write it as YYYY-MM-DD") from None
 
 
-def open_history(subject, reference, when=None):
+def open_history(subject, reference, when=None, consent_date=None):
     """The person's history (a new, empty one if there is none), after every check that can refuse an
     entry. report.run calls it BEFORE the comparison, so a typing mistake stops at once and not after
-    the PDF has been written."""
+    the PDF has been written. A NEW person is refused without `consent_date` (the day they agreed)."""
     scan_date(when)
-    history = load(subject) or {"subject": subject, "reference": reference, "entries": []}
+    history = load(subject)
+    if history is None:
+        if not consent_date:
+            raise HistoryError(f"{subject!r} has no history yet: a new person is only stored after they agreed "
+                               "(record their consent: --consent, or answer yes in the window)")
+        scan_date(consent_date)
+        history = {"subject": subject, "reference": reference, "entries": []}
     if history["reference"] != reference:
         raise HistoryError(f"the history of {subject!r} is measured against {history['reference']}, not "
                            f"{reference}: changes against different first scans cannot be put in one series")
@@ -87,10 +97,11 @@ def entry_from(analysis, when=None):
     }
 
 
-def add_entry(subject, analysis, when=None):
-    """Add one comparison to the person's history and save it. Returns the history."""
-    history = open_history(subject, analysis["reference"]["file"], when)
-    store.save_entry(subject, history["reference"], entry_from(analysis, when))
+def add_entry(subject, analysis, when=None, consent_date=None):
+    """Add one comparison to the person's history and save it. Returns the history.
+    `consent_date` (YYYY-MM-DD) is required for a new person and ignored for one who is already stored."""
+    history = open_history(subject, analysis["reference"]["file"], when, consent_date)
+    store.save_entry(subject, history["reference"], entry_from(analysis, when), consent_date)
     return load(subject)
 
 
@@ -235,7 +246,22 @@ def main():
     ap.add_argument("--mesh", help="mesh for --demo (default: config.DEFAULT_MESH)")
     ap.add_argument("--llm", action="store_true", help="let the local LLM rewrite the trend sentence (its numbers "
                                                        "are checked, its claims cannot be: read it against the table)")
+    ap.add_argument("--export", metavar="FILE.csv", help="write everything stored about this person to a CSV file")
+    ap.add_argument("--delete", action="store_true", help="delete this person's history (asks for the name again)")
+    ap.add_argument("--yes", action="store_true", help="with --delete: do not ask")
     args = ap.parse_args()
+    if args.subject and (args.export or args.delete):
+        try:
+            if args.export:
+                print(f"wrote {store.export_csv(args.subject, args.export)} rows to {args.export}")
+            if args.delete:
+                if not args.yes and input(f"Type {args.subject} to delete their whole history: ").strip() != args.subject:
+                    raise SystemExit("not deleted")
+                print("deleted:", "; ".join(store.delete_person(args.subject)))
+                print("PDF reports in reports/ are named after scan files, not people: remove those by hand.")
+        except HistoryError as e:
+            raise SystemExit(str(e)) from None
+        return
     if args.demo:
         history, png = demo_history(args.mesh)
     elif args.subject:
@@ -249,6 +275,8 @@ def main():
     else:
         ap.error("give a subject name or --demo")
     print(f"{history['subject']}: {len(history['entries'])} entries against {history['reference']}")
+    if not args.demo:
+        print(f"consent recorded: {store.consent_date(args.subject) or 'not recorded (stored before consent was asked)'}")
     print("\n".join(table(history)))
     print("saved", save_trend(history, png))
     trend = trend_paragraph(history, use_llm=args.llm)      # after the figure: the LLM is slow

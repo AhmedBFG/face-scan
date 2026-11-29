@@ -24,7 +24,7 @@ def test_a_mismatch_is_stored_and_flagged_in_the_history(tmp_path, monkeypatch):
     a = analysis()
     assert history.entry_from(a)["identity_match"] is None       # no identity check in this analysis
     a["quality"]["checks"].append(check_identity(0.2))
-    h = history.add_entry("anna", a, "2026-01-01")
+    h = history.add_entry("anna", a, "2026-01-01", consent_date="2026-01-01")
     assert h["entries"][0]["identity_similarity"] == 0.2 and h["entries"][0]["identity_match"] is False
     assert "DIFFERENT PERSON?" in history.table(h)[0]
 

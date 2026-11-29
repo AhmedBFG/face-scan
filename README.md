@@ -414,10 +414,30 @@ The figure shows the 112x112 crop of each head that goes into the network, the c
 scan with its similarity, and the similarity between the heads. Look at the crops first: they must be
 upright with the eyes on one level, otherwise the template points are wrong.
 
+### Privacy: consent, export, delete
+
+The history holds face measurements of people (biometric data), so:
+
+* **Consent.** A new person is only stored once their consent is recorded: `--consent` on `src.ai.report` /
+  `src.ai.folder` (today's date is stored), or the yes/no question the window asks the first time a name is
+  used. Without it nothing is done and nothing is written. People stored before this rule show "consent: not
+  recorded". Consent is a statement typed by the operator; the program cannot check it.
+* **Export** everything stored about one person as a CSV file (opens in Excel), for them to take with them:
+  `python -m src.ai.history anna --export anna.csv`, or **Export to CSV...** on the History tab.
+* **Delete** one person completely: `python -m src.ai.history anna --delete` (type the name again to confirm),
+  or **Delete this person...** (a warning first). It removes their rows, their old JSON backup (otherwise a
+  rebuilt database would read it in again) and their trend figure. PDF reports are named after scan files, not
+  people, so they are not removed; the program says so and they must be deleted by hand.
+* Every PDF report ends with a short **Privacy** section: everything stays on this computer, a language model
+  only ever gets the list of computed numbers (checked: no name or file name is in it), and how to export or
+  delete a history.
+
+The `consent_date` column was added to the existing database in place (`ALTER TABLE`), so nobody was lost.
+
 ### Folder mode: a whole series of visits in one go
 
 ```powershell
-face3d\Scripts\python.exe -m src.ai.folder data\visits\anna --subject anna --no-llm
+face3d\Scripts\python.exe -m src.ai.folder data\visits\anna --subject anna --no-llm --consent
 ```
 
 Or in the window: History tab, type the name, **Add a folder of scans...**. Put all scans of one person in one

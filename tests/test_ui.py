@@ -35,7 +35,12 @@ def test_compare_args_all_options():
 def test_folder_args():
     assert folder_args("C:/visits/anna", "anna", False) == ["-m", "src.ai.folder", "C:/visits/anna", "--subject", "anna",
                                                              "--no-llm"]
-    assert folder_args("v", "anna", True)[-1] == "anna"
+    assert folder_args("v", "anna", True)[-1] == "anna" and folder_args("v", "anna", True, consent=True)[-1] == "--consent"
+
+
+def test_consent_is_passed_only_with_a_person():
+    assert compare_args("a.ply", "b.ply", False, "anna", "", consent=True)[-1] == "--consent"
+    assert "--consent" not in compare_args("a.ply", "b.ply", False, "", "", consent=True)
 
 
 def test_history_args():

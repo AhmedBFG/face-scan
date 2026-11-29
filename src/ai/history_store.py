@@ -5,6 +5,8 @@ The folder is inside data/, which git ignores: the records hold face measurement
 be committed. Two tables:
 
   people   subject (key), reference        the FIRST scan every entry of this person is measured against
+           consent_date                    the day the person agreed to be scanned and stored (NULL = not
+                                           recorded: only people from before consent was asked for)
   entries  subject, when_date, second_scan, verdict, outward_mm, inward_mm, noise_floor_mm, entry
            key = (subject, second_scan, when_date): the same later scan on the same date replaces its entry
 
@@ -15,9 +17,18 @@ SQLite) without reading JSON, e.g. SELECT subject, when_date, outward_mm FROM en
 Before the database, every person was one JSON file in the same folder. When the database is created those
 files are read into it once; they are left where they are, as a backup, and not read again.
 
+Privacy (these are face measurements of real people, biometric data):
+  * a new person is only stored together with the date they agreed (src/ai/history.py open_history refuses
+    otherwise); consent is a statement typed by the operator, nothing here can check it;
+  * delete_person removes everything this project keeps under the person's NAME: their rows, their old JSON
+    backup and their trend figure. PDF reports are named after scan FILES, not people, so they stay: the
+    operator is told to remove those by hand;
+  * export_csv writes one person's records to a file they can take with them.
+
 Kept separate from src/ai/history.py so that the desktop window can list the people without importing
 matplotlib. No measuring and no plotting happens here.
 """
+import csv
 import json
 import re
 import sqlite3
@@ -28,8 +39,9 @@ import config
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS people (
-    subject   TEXT PRIMARY KEY,
-    reference TEXT NOT NULL
+    subject      TEXT PRIMARY KEY,
+    reference    TEXT NOT NULL,
+    consent_date TEXT
 );
 CREATE TABLE IF NOT EXISTS entries (
     subject        TEXT NOT NULL REFERENCES people(subject),
@@ -69,6 +81,9 @@ def _connect():
     con = sqlite3.connect(db)
     con.execute("PRAGMA foreign_keys = ON")
     con.executescript(SCHEMA)
+    if "consent_date" not in [c[1] for c in con.execute("PRAGMA table_info(people)")]:
+        with con:                                       # a database from before consent was asked for: add the column
+            con.execute("ALTER TABLE people ADD COLUMN consent_date TEXT")
     if new:
         with con:                                       # one transaction: all old files or none
             for f in sorted(db.parent.glob("*.json")):
@@ -78,8 +93,9 @@ def _connect():
     return con
 
 
-def _put(con, subject, reference, entry):
-    con.execute("INSERT OR IGNORE INTO people (subject, reference) VALUES (?, ?)", (subject, reference))
+def _put(con, subject, reference, entry, consent_date=None):
+    con.execute("INSERT OR IGNORE INTO people (subject, reference, consent_date) VALUES (?, ?, ?)",
+                (subject, reference, consent_date))
     num = lambda part: entry[part] and entry[part]["mm"]
     con.execute("INSERT OR REPLACE INTO entries VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                 (subject, entry["when"], entry["second_scan"], entry["verdict"], num("outward"), num("inward"),
@@ -99,12 +115,59 @@ def load(subject):
         return {"subject": subject, "reference": row[0], "entries": [json.loads(e) for (e,) in rows]}
 
 
-def save_entry(subject, reference, entry):
+def save_entry(subject, reference, entry, consent_date=None):
     """Store one entry (it replaces an entry of the same later scan and date). The caller has checked that
-    `reference` is this person's first scan (src/ai/history.py open_history)."""
+    `reference` is this person's first scan and that a new person comes with a consent date (src/ai/history.py
+    open_history); `consent_date` is only stored for a new person."""
     check_subject(subject)
     with closing(_connect()) as con, con:              # `with con` commits, or rolls back on an error
-        _put(con, subject, reference, entry)
+        _put(con, subject, reference, entry, consent_date)
+
+
+def consent_date(subject):
+    """The day `subject` agreed to be stored (YYYY-MM-DD), or None: not recorded, or no such person."""
+    check_subject(subject)
+    with closing(_connect()) as con:
+        row = con.execute("SELECT consent_date FROM people WHERE subject = ?", (subject,)).fetchone()
+    return row and row[0]
+
+
+def delete_person(subject):
+    """Remove everything kept under this name: the rows, the old JSON backup (or the database would read it in
+    again if it is ever rebuilt) and the trend figure. Returns what was removed, for the operator to read."""
+    check_subject(subject)
+    with closing(_connect()) as con, con:
+        n = con.execute("DELETE FROM entries WHERE subject = ?", (subject,)).rowcount
+        con.execute("DELETE FROM people WHERE subject = ?", (subject,))
+    removed = [f"{n} entries from the database"]
+    for f in (db_path().parent / f"{subject}.json", Path(config.RESULTS_DIR) / f"history_{subject}.png"):
+        if f.exists():
+            f.unlink()
+            removed.append(str(f))
+    return removed
+
+
+CSV_COLUMNS = ("subject", "first_scan", "consent_date", "when", "second_scan", "simulated", "verdict",
+               "outward_mm", "outward_where", "outward_above_floor", "inward_mm", "inward_where", "inward_above_floor",
+               "noise_floor_mm", "alignment_rmse_mm", "identity_similarity")
+
+
+def export_csv(subject, path):
+    """One person's records as a CSV file (opens in Excel), one row per comparison. Returns the number of rows."""
+    h = load(subject)
+    if h is None:
+        raise HistoryError(f"no history for {subject!r}")
+    consent = consent_date(subject)
+    with open(path, "w", newline="", encoding="utf-8") as f:
+        w = csv.writer(f)
+        w.writerow(CSV_COLUMNS)
+        for e in h["entries"]:
+            part = lambda name, key: e[name] and e[name][key]
+            w.writerow([subject, h["reference"], consent, e["when"], e["second_scan"], e["simulated"], e["verdict"],
+                        part("outward", "mm"), part("outward", "where"), part("outward", "above_floor"),
+                        part("inward", "mm"), part("inward", "where"), part("inward", "above_floor"),
+                        e["noise_floor_mm"], e["alignment_rmse_mm"], e.get("identity_similarity")])
+    return len(h["entries"])
 
 
 def subjects():
