@@ -110,7 +110,8 @@ def session_scans_text(truth):
              f"{truth['noise_kind']} noise."]
     if truth["hole_radius_mm"]:
         lines.append(f"  Each scan has a hole of {truth['hole_radius_mm']:g} mm radius at the chin.")
-    lines += ["  A change was hidden in scan B; the result shows it next to what the tool found.", ""]
+    lines += ["  A change was hidden in scan B. After the result, \"Reveal the hidden truth\" shows it next to "
+              "what the tool found.", ""]
     return "\n".join(lines)
 
 
@@ -238,6 +239,7 @@ class App(tk.Tk):
         super().__init__()
         px = widgets.setup_theme(self)
         self.title("Face change prototype (not a medical device)")
+        widgets.dark_title_bar(self)
         w0, h0 = config.UI["window"]
         sw, sh = self.winfo_screenwidth(), self.winfo_screenheight()
         w, h = min(px(w0), int(sw * 0.96)), min(px(h0), int(sh * 0.90))

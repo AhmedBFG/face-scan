@@ -149,6 +149,14 @@ def test_window_builds_and_runs_its_buttons_without_crashing(tmp_path):
         app._show_dashboard(SECTION)                                            # the dashboard fills its table
         app.update()
         assert len(app.dashboard.table.get_children()) == 1 and app.dashboard.headline.cget("text") == "Compare with care"
+        assert not app.dashboard.reveal.winfo_ismapped()                       # nothing hidden in a normal report
+        app._show_dashboard({**SECTION, "session": SESSION})                    # a session hides its change ...
+        app.update()
+        assert app.dashboard.reveal.winfo_ismapped() and not app.dashboard.simulated.winfo_ismapped()
+        app.dashboard.reveal_truth()                                            # ... until the button is pressed
+        app.update()
+        assert not app.dashboard.reveal.winfo_ismapped()
+        assert app.dashboard.simulated.cget("text").startswith("SIMULATED SESSION (poor scanner")
         app.full_text.set(True)
         app._section = SECTION
         app._toggle_full()

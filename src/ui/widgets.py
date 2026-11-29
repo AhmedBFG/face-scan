@@ -27,9 +27,23 @@ def enable_dpi_awareness():
         pass
 
 
+def dark_title_bar(root):
+    """Ask Windows 10/11 for a dark title bar, so the window looks like one dark piece (attribute 20 =
+    DWMWA_USE_IMMERSIVE_DARK_MODE). Silent where it does not apply: the bar then just stays light."""
+    try:
+        root.update_idletasks()
+        hwnd = ctypes.windll.user32.GetParent(root.winfo_id())
+        ctypes.windll.dwmapi.DwmSetWindowAttribute(hwnd, 20, ctypes.byref(ctypes.c_int(1)), 4)
+    except Exception:
+        pass
+
+
 def setup_theme(root):
-    """Fonts and ttk styles for the whole window. Returns px(n): n pixels at 100% scaling, scaled to
-    this display (fonts follow the display's scaling by themselves, pixel sizes do not)."""
+    """Fonts and ttk styles for the whole window: the dark navy / violet look of the presentation. Returns
+    px(n): n pixels at 100% scaling, scaled to this display (fonts follow the display's scaling, pixels do not).
+
+    Built on ttk's "clam" theme: the Windows theme ("vista") draws buttons, lists and entries with the
+    system's own light colours and ignores most colour settings."""
     k = root.winfo_fpixels("1i") / 96.0
     ui, mono = config.UI["font"], config.UI["mono_font"]
     for name, spec in (("TkDefaultFont", (ui, 10)), ("TkTextFont", (ui, 10)), ("TkMenuFont", (ui, 10)),
@@ -37,13 +51,38 @@ def setup_theme(root):
         f = tkfont.nametofont(name)
         f.configure(family=spec[0], size=spec[1], weight="bold" if len(spec) > 2 else "normal")
     px = lambda n: int(round(n * k))
+    root.configure(bg=C["page"])
     s = ttk.Style(root)
-    s.configure("Treeview", rowheight=px(22), font=(ui, 10))
-    s.configure("Treeview.Heading", font=(ui, 10, "bold"))
-    s.configure("TNotebook.Tab", padding=(px(16), px(7)))
-    s.configure("Primary.TButton", font=(ui, 10, "bold"))
+    s.theme_use("clam")
+    s.configure(".", background=C["page"], foreground=C["text"], fieldbackground=C["card"], bordercolor=C["line"],
+                lightcolor=C["card"], darkcolor=C["card"], troughcolor=C["card"], focuscolor=C["accent"],
+                selectbackground=C["accent"], selectforeground=C["text"], insertcolor=C["text"], arrowcolor=C["text"])
+    s.map(".", foreground=[("disabled", C["disabled"])])
+    s.configure("TButton", background=C["card"], padding=(px(10), px(4)))
+    s.map("TButton", background=[("disabled", C["page"]), ("pressed", C["accent"]), ("active", C["line"])])
+    s.configure("Primary.TButton", background=C["accent"], font=(ui, 10, "bold"))
+    s.map("Primary.TButton", background=[("disabled", C["page"]), ("active", C["accent_hover"])])
+    s.configure("TNotebook", background=C["page"], borderwidth=0)
+    s.configure("TNotebook.Tab", background=C["page"], foreground=C["muted"], padding=(px(16), px(7)))
+    s.map("TNotebook.Tab", background=[("selected", C["card"])], foreground=[("selected", C["text"])])
+    s.configure("Treeview", background=C["card"], fieldbackground=C["card"], rowheight=px(22), font=(ui, 10))
+    s.map("Treeview", background=[("selected", C["accent"])])
+    s.configure("Treeview.Heading", background=C["page"], foreground=C["muted"], font=(ui, 10, "bold"))
+    s.map("Treeview.Heading", background=[("active", C["card"])])
+    s.configure("TCheckbutton", indicatorbackground=C["card"], indicatorforeground=C["text"])
+    s.map("TCheckbutton", background=[("active", C["page"])], indicatorbackground=[("selected", C["accent"])])
+    s.configure("TCombobox", background=C["line"])                              # the arrow button
+    s.map("TCombobox", fieldbackground=[("readonly", C["card"])], selectbackground=[("readonly", C["card"])],
+          background=[("active", C["accent"])])
+    s.configure("Vertical.TScrollbar", background=C["line"], troughcolor=C["card"], bordercolor=C["card"])
+    s.map("Vertical.TScrollbar", background=[("active", C["accent"])])
+    for opt, value in (("background", C["card"]), ("foreground", C["text"]), ("selectBackground", C["accent"]),
+                       ("selectForeground", C["text"])):
+        root.option_add(f"*TCombobox*Listbox.{opt}", value)                # the list that drops down is a plain Tk list
+    s.configure("TLabelframe.Label", foreground=C["muted"])
+    s.configure("Horizontal.TProgressbar", background=C["accent"])
     s.configure("Muted.TLabel", foreground=C["muted"])
-    s.configure("Warn.TLabel", foreground=C["warn"], font=(ui, 10, "bold"))
+    s.configure("Warn.TLabel", foreground=C["warn_text"], font=(ui, 10, "bold"))
     root.px = px
     return px
 
@@ -161,6 +200,10 @@ class Dashboard(ttk.Frame):
         self.no_change = ttk.Label(self, text="No change was measured: the scans could not be lined up.",
                                    style="Warn.TLabel")
         self.simulated = ttk.Label(self, style="Warn.TLabel", justify="left", width=1)
+        # A simulated scan session hides its change: the result is shown first, the truth only on request,
+        # so a live demo can ask "where did it change?" before giving the answer.
+        self.reveal = ttk.Button(self, text="Reveal the hidden truth", style="Primary.TButton", command=self.reveal_truth)
+        self._truth = None
 
         self.says = ttk.LabelFrame(says_parent, text="What this says")
         self.says_text = ttk.Label(self.says, justify="left", width=1)
@@ -188,7 +231,7 @@ class Dashboard(ttk.Frame):
             self.table.heading(col, text=text, anchor="w")
             self.table.column(col, width=width, anchor="w", stretch=col != "verdict")
         for verdict in ("pass", "warn", "fail"):
-            self.table.tag_configure(verdict, foreground=C[verdict])
+            self.table.tag_configure(verdict, foreground=C[verdict + "_text"])
         self.table.pack(side="left", fill="both", expand=True)
         self.table.bind("<<TreeviewSelect>>", self._select)
         self.why = ttk.Label(self, style="Muted.TLabel", justify="left", text="Select a check to read why.", width=1)
@@ -209,13 +252,14 @@ class Dashboard(ttk.Frame):
         else:
             self.cards_frame.grid_remove()
             self.no_change.grid(row=1, column=0, sticky="w", pady=(10, 0))
-        text = data["truth"] or ("The second scan is SIMULATED: a known bump and dent were added on purpose."
-                                 if data["simulated"] else None)
-        if text:
-            self.simulated.configure(text=text)
+        self._truth = data["truth"]
+        self.simulated.grid_remove()
+        self.reveal.grid_remove()
+        if self._truth:
+            self.reveal.grid(row=2, column=0, sticky="w", pady=(8, 0))
+        elif data["simulated"]:              # the simulated demo hides nothing: say at once what was added
+            self.simulated.configure(text="The second scan is SIMULATED: a known bump and dent were added on purpose.")
             self.simulated.grid(row=2, column=0, sticky="ew", pady=(8, 0))
-        else:
-            self.simulated.grid_remove()
         self.says_text.configure(text=data["says"])
         self.source.configure(text=data["source"])
         self.table.delete(*self.table.get_children())
@@ -223,6 +267,12 @@ class Dashboard(ttk.Frame):
         for scan, name, verdict, reason in data["checks"]:
             self._reasons[self.table.insert("", "end", values=(scan, name, verdict.upper()), tags=(verdict,))] = reason
         self.why.configure(text="Select a check to read why.")
+
+    def reveal_truth(self):
+        """Show the hidden change of a simulated session next to what the tool found."""
+        self.reveal.grid_remove()
+        self.simulated.configure(text=self._truth)
+        self.simulated.grid(row=2, column=0, sticky="ew", pady=(8, 0))
 
     def _select(self, _event):
         for item in self.table.selection():

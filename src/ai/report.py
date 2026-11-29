@@ -466,13 +466,82 @@ def limits(analysis):
     return out
 
 
+# The look of the presentation and the app (navy, violet, lavender), kept light enough to print: the page is white,
+# only the header band is dark.
+NAVY, VIOLET, LAVENDER, STRIPE, GREY = "#0c1f66", "#7c5cfa", "#c4b5fd", "#f4f2ff", "#6b7280"
+
+
 def _table(rows, widths, header=True):
-    style = [("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#c8c8c8")), ("VALIGN", (0, 0), (-1, -1), "TOP"),
-             ("FONTSIZE", (0, 0), (-1, -1), 8.5)]
+    style = [("GRID", (0, 0), (-1, -1), 0.3, colors.HexColor("#d6d3f0")), ("VALIGN", (0, 0), (-1, -1), "TOP"),
+             ("FONTSIZE", (0, 0), (-1, -1), 8.5),
+             ("ROWBACKGROUNDS", (0, 1 if header else 0), (-1, -1), [colors.white, colors.HexColor(STRIPE)])]
     if header:
-        style.append(("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#eceff3")))
+        style += [("BACKGROUND", (0, 0), (-1, 0), colors.HexColor(NAVY)), ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+                  ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold")]
     t = Table(rows, colWidths=[w * mm for w in widths], repeatRows=1 if header else 0)
     t.setStyle(TableStyle(style))
+    return t
+
+
+def _decorate(canvas, doc, stamp, first):
+    """Header and footer drawn on every page: a navy band with the title on the first page, a thin violet line on
+    the others, and on all pages the not-a-medical-device notice and the page number."""
+    w, h = A4
+    canvas.saveState()
+    if first:
+        canvas.setFillColor(colors.HexColor(NAVY))
+        canvas.rect(0, h - 30 * mm, w, 30 * mm, stroke=0, fill=1)
+        canvas.setFillColor(colors.HexColor(VIOLET))
+        canvas.rect(0, h - 31.2 * mm, w, 1.2 * mm, stroke=0, fill=1)
+        canvas.setFillColor(colors.white)
+        canvas.setFont("Helvetica-Bold", 20)
+        canvas.drawString(20 * mm, h - 16 * mm, "Face scan comparison report")
+        canvas.setFillColor(colors.HexColor(LAVENDER))
+        canvas.setFont("Helvetica", 9)
+        canvas.drawString(20 * mm, h - 23 * mm, f"Student visualisation prototype  |  not a medical device  |  generated {stamp}")
+    else:
+        canvas.setStrokeColor(colors.HexColor(VIOLET))
+        canvas.setLineWidth(1.2)
+        canvas.line(20 * mm, h - 11 * mm, w - 20 * mm, h - 11 * mm)
+        canvas.setFillColor(colors.HexColor(GREY))
+        canvas.setFont("Helvetica", 8)
+        canvas.drawString(20 * mm, h - 9.5 * mm, "Face scan comparison report")
+    canvas.setFillColor(colors.HexColor(GREY))
+    canvas.setFont("Helvetica", 7.5)
+    canvas.drawString(20 * mm, 9 * mm, "Face change prototype: a visualisation, not a medical device and not a diagnosis.")
+    canvas.drawRightString(w - 20 * mm, 9 * mm, f"page {doc.page}")
+    canvas.restoreState()
+
+
+def _glance(analysis, style):
+    """One row of four cells at the top: scan quality, noise floor, largest outward and inward change. The rest of
+    the report explains these four numbers."""
+    small = ParagraphStyle("glance_small", parent=style, fontSize=7.5, leading=9.5, textColor=colors.HexColor(GREY))
+    big = ParagraphStyle("glance_big", parent=style, fontSize=15, leading=19, fontName="Helvetica-Bold")
+
+    def cell(label, value, note, color=NAVY):          # three paragraphs, each with its own line height
+        return [Paragraph(label.upper(), small), Paragraph(f'<font color="{color}">{escape(value)}</font>', big),
+                Paragraph(escape(note), small)]
+
+    q, ch = analysis["quality"], analysis["change"]
+    cells = [cell("Scan quality", q["verdict"].upper(), "worst of the checks below", VERDICT_COLOR[q["verdict"]])]
+    if ch is None:
+        cells += [cell("Change", "not measured", "the scans could not be lined up"), "", ""]
+    else:
+        floor, d = ch["noise_floor_mm"], change_decimals(ch)
+        cells.append(cell("Noise floor", "not measured" if floor is None else f"{floor:.{d}f} mm",
+                          "largest false change when nothing changed (simulated)"))
+        for label in ("outward", "inward"):
+            c = ch[label]
+            judged = ("no noise floor to judge it" if floor is None else
+                      "ABOVE the noise floor" if c["above_floor"] else "within the noise floor")
+            cells.append(cell(f"Largest {label}", f"{c['mm']:.{d}f} mm", f"{c['where']}; {judged}"))
+    t = Table([cells], colWidths=[42.5 * mm] * 4)
+    t.setStyle(TableStyle([("BOX", (0, 0), (-1, -1), 0.6, colors.HexColor(LAVENDER)),
+                           ("LINEBEFORE", (1, 0), (-1, -1), 0.4, colors.HexColor(LAVENDER)),
+                           ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor(STRIPE)),
+                           ("VALIGN", (0, 0), (-1, -1), "TOP"), ("TOPPADDING", (0, 0), (-1, -1), 6),
+                           ("BOTTOMPADDING", (0, 0), (-1, -1), 7)]))
     return t
 
 
@@ -484,7 +553,9 @@ def write_pdf(analysis, interp, path):
     body = ParagraphStyle("body", parent=styles["BodyText"], fontSize=9.5, leading=13)
     cell = ParagraphStyle("cell", parent=body, fontSize=8.5, leading=10.5)
     small = ParagraphStyle("small", parent=body, fontSize=8, leading=10, textColor=colors.HexColor("#555555"))
-    h2 = ParagraphStyle("h2", parent=styles["Heading2"], spaceBefore=10, spaceAfter=4)
+    h2 = ParagraphStyle("h2", parent=styles["Heading2"], spaceBefore=12, spaceAfter=5, textColor=colors.HexColor(NAVY),
+                        keepWithNext=1)                # a heading never ends a page alone
+    glance = ParagraphStyle("glance", parent=body, leading=13)
 
     def p(text, style=body):
         return Paragraph(escape(str(text)), style)
@@ -492,12 +563,12 @@ def write_pdf(analysis, interp, path):
     def verdict(v):
         return Paragraph(f'<font color="{VERDICT_COLOR[v]}"><b>{v.upper()}</b></font>', cell)
 
-    story = [Paragraph("Face scan comparison report", styles["Title"]),
-             p(f"Generated {datetime.now():%Y-%m-%d %H:%M} by a student prototype.", small), Spacer(1, 4)]
+    stamp = f"{datetime.now():%Y-%m-%d %H:%M}"
+    story = [Spacer(1, 20 * mm)]                       # room for the header band, drawn on the first page only
     box = Table([[p(config.REPORT["disclaimer"])]], colWidths=[170 * mm])
     box.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#fff4d6")),
                              ("BOX", (0, 0), (-1, -1), 0.6, colors.HexColor("#e0b040"))]))
-    story.append(box)
+    story += [box, Paragraph("At a glance", h2), _glance(analysis, glance)]
 
     story.append(Paragraph("Scans compared", h2))
     rows = [["", "File", "Triangles", "Point spacing"]]
@@ -566,7 +637,8 @@ def write_pdf(analysis, interp, path):
         story.append(Paragraph("&bull; " + escape(text), body))
 
     SimpleDocTemplate(str(path), pagesize=A4, leftMargin=20 * mm, rightMargin=20 * mm, topMargin=16 * mm,
-                      bottomMargin=16 * mm, title="Face scan comparison report").build(story)
+                      bottomMargin=16 * mm, title="Face scan comparison report").build(
+        story, onFirstPage=lambda c, d: _decorate(c, d, stamp, True), onLaterPages=lambda c, d: _decorate(c, d, stamp, False))
     return path
 
 

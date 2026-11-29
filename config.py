@@ -369,11 +369,16 @@ VIEWER = {
 UI = {
     "window": (1320, 860),                  # size in pixels at 100% display scaling; scaled and fitted to the screen
     "font": "Segoe UI", "mono_font": "Consolas",
-    # Colours: the three verdict colours are those of the PDF report (src/ai/report.py VERDICT_COLOR).
+    # Colours: the dark navy / violet look of the presentation (presentation/build_deck.js THEME).
+    # The three verdict colours fill the banner and are those of the PDF report (src/ai/report.py VERDICT_COLOR);
+    # as TEXT on the dark page they are too dark to read, so the table uses the lighter *_text versions.
     "colors": {"pass": "#1b9e77", "warn": "#e8710a", "fail": "#c0392b",
-               "text": "#1f2933", "muted": "#6b7280", "card": "#ffffff", "line": "#d0d5dd",
-               "above": "#0f766e",          # a change above the noise floor
-               "unknown": "#b45309"},       # no noise floor measured yet: neither above nor within
+               "pass_text": "#34d399", "warn_text": "#fb923c", "fail_text": "#f87171",
+               "page": "#050e33", "card": "#0c1f66", "line": "#2f4bd6",
+               "text": "#ffffff", "muted": "#c4b5fd", "disabled": "#6b6f9a",
+               "accent": "#7c5cfa", "accent_hover": "#9b7dff",
+               "above": "#38bdf8",          # a change above the noise floor
+               "unknown": "#fbbf24"},       # no noise floor measured yet: neither above nor within
     "job_timeout_s": 900,                   # a comparison that runs longer than this is stopped
     "history_llm_default": False,           # the trend paragraph passed a false claim once: opt-in
 }

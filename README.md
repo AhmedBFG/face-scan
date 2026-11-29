@@ -704,6 +704,14 @@ window stays responsive during the roughly one-minute comparison, and Open3D ren
 Tk process. All buttons are disabled while a job runs (the 4 GB GPU is not shared between the local
 model and the viewer). Settings are in `config.UI`. Figure: `results/ui_compare.png`.
 
+Look: the dark navy / violet colours of the presentation (`config.UI["colors"]`), on ttk's "clam" theme because
+the Windows theme ignores most colour settings, with a dark Windows title bar where Windows allows it. The verdict
+banner keeps the report's green / orange / red; as text on the dark page those are too dark to read, so the checks
+table uses lighter versions (`pass_text`, `warn_text`, `fail_text`). The PDF report uses the same navy and violet
+but stays white to print: a navy header band, an **At a glance** row (scan quality, noise floor, largest outward and
+inward change) before the details, navy table headers with striped rows, and a footer on every page with the
+not-a-medical-device notice and the page number.
+
 Tested by driving the real window on prepared heads (our 3, 5 HUTUBS), two different people, the same file
 twice, raw and non-mesh files, bad person names and dates. What that found and fixed: a raw, unprepared mesh
 (metres, 400,000 triangles) ran for over 6 minutes because Open3D's watertight check alone takes 68 s, so
@@ -722,8 +730,9 @@ head) into `data/sim_scans/` (git-ignored, a new name every time, nothing overwr
 points (a random share of the triangles, 55-80%, less on a head that is already coarse; the points are jittered by 0.05 mm first so the two scans pick different ones), its own random head pose and noise of the
 scanner's kind, and the second carries a hidden change (+3 mm right cheek, -2 mm left cheek); (2) the noise
 floor of scan A is measured with the same noise; (3) the two files go through the normal comparison and PDF,
-exactly as two real files would, and the result shows the **hidden truth next to what the tool found**, which
-only a simulation can do. The PDF says that both scans are simulated and names the hidden change. The three
+exactly as two real files would. The hidden change stays hidden at first: the result shows only what the tool
+found, and the button **Reveal the hidden truth** then shows the truth next to it, which only a simulation can
+do (in a live demo the audience can guess first). "Full text" and the PDF name it at once. The PDF says that both scans are simulated and names the hidden change. The three
 scanners are not devices but rows of the noise sweep: *good* = 0.3 mm independent noise, *typical* = 0.3 mm
 smooth noise, *poor* = 0.6 mm smooth noise and a 20 mm-radius hole at the chin (`SIM_SESSION` in `config.py`).
 
