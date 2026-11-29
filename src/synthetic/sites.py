@@ -167,6 +167,16 @@ def face_sites_with_notes(vertices, up_axis="y"):
     return sites, in_stable, notes
 
 
+def face_regions(vertices, up_axis="y"):
+    """Centres of the named face regions ({name: point}) and the notes of face_sites_with_notes: the four
+    test sites under their reading names plus the nose tip. The report names a change after the nearest
+    of these and splits the face into regions around them (surface_stats.region_labels)."""
+    sites, _, notes = face_sites_with_notes(vertices, up_axis)
+    centres = {name.split(" (")[0].replace("top of head", "top of the head"): p for name, p in sites.items()}
+    centres["nose"] = find_nose_tip(np.asarray(vertices), up_axis)[1]
+    return centres, notes
+
+
 def face_sites(vertices, up_axis="y"):
     """(sites, in_stable) of face_sites_with_notes, for callers that do not need the notes."""
     sites, in_stable, _ = face_sites_with_notes(vertices, up_axis)

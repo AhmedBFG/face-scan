@@ -18,3 +18,17 @@ def change_decimals(change):
         if mm != floor and f"{mm:.1f}" == f"{floor:.1f}":
             return 2
     return 1
+
+
+def volume_line(regions):
+    """The regions that changed by more than the noise floor, largest volume first, as one sentence; '' when there
+    are no region rows or no floor (then there are no volumes, see surface_stats.region_change)."""
+    rows = [r for r in regions or [] if r["outward_ml"] is not None]
+    if not rows:
+        return ""
+    changed = sorted((r for r in rows if r["outward_ml"] or r["inward_ml"]), key=lambda r: -(r["outward_ml"] + r["inward_ml"]))
+    if not changed:
+        return "No region changed by more than the noise floor."
+    parts = [r["region"] + " " + " and ".join(f"{r[k + '_ml']:.2f} ml {word}" for k, word in (("outward", "out"), ("inward", "in"))
+                                              if r[k + "_ml"]) for r in changed]
+    return "Volume above the noise floor: " + "; ".join(parts) + "."

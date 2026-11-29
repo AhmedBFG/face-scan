@@ -89,6 +89,11 @@ def test_dashboard_has_a_banner_three_cards_and_judges_each_change_against_the_f
     assert (outward["kind"], inward["kind"]) == ("above", "within") and "ABOVE" in outward["badge"]
     assert d["checks"] == [("first scan", "noise", "warn", "rough")] and d["simulated"] is True
     assert d["source"] == "Source: template. The Gemini API was not available."
+    assert d["regions"] == ""                                                  # a report from before the regions
+    regions = [{"region": "right cheek", "outward_ml": 0.95, "inward_ml": 0.0}]
+    section = {**SECTION, "change": {**SECTION["change"], "regions": regions}}
+    assert dashboard(section)["regions"] == "Volume above the noise floor: right cheek 0.95 ml out."
+    assert "right cheek 0.95 ml out" in format_report(section)
 
 
 def test_dashboard_without_a_noise_floor_or_without_alignment():

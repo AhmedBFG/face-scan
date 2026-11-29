@@ -33,6 +33,11 @@ def analysis(tmp_path=None, floor=0.6, compared=True):
         "noise_floor_mm": floor,
         "stats": {"mean_abs_mm": 0.18, "rms_mm": 0.24, "p95_abs_mm": 0.44, "frac_outward": 0.002,
                   "frac_inward": 0.001, "valid_fraction": 1.0},
+        "regions": [{"region": r, "area_cm2": 52.0, "peak_outward_mm": o, "peak_inward_mm": i,
+                     "changed_area_cm2": None if floor is None else a, "outward_ml": None if floor is None else vo,
+                     "inward_ml": None if floor is None else vi}
+                    for r, o, i, a, vo, vi in (("right cheek", 2.9, 0.1, 6.1, 0.84, 0.0),
+                                               ("chin", 0.2, 0.4, 0.0, 0.0, 0.0))],
         "heatmap_png": str(png) if png else None,
     }
     checks = [{"scan": "first scan", "name": "holes", "verdict": "pass", "value": 0.0, "unit": "%",
@@ -190,6 +195,11 @@ def test_pdf_is_written(tmp_path):
     assert data.startswith(b"%PDF") and len(data) > 3000
 
 
+def test_pdf_without_a_noise_floor_shows_regions_without_volumes(tmp_path):
+    a = analysis(tmp_path, floor=None)
+    assert write_pdf(a, interpretation(a, use_llm=False), tmp_path / "nofloor.pdf").read_bytes().startswith(b"%PDF")
+
+
 def test_pdf_is_written_even_when_the_scans_could_not_be_compared(tmp_path):
     a = analysis(compared=False)
     pdf = write_pdf(a, interpretation(a, use_llm=False), tmp_path / "fail.pdf")
@@ -213,6 +223,11 @@ def test_demo_comparison_finds_the_simulated_changes(head, tmp_path):
     out, inw = a["change"]["outward"], a["change"]["inward"]
     assert out["mm"] == pytest.approx(2.5, abs=0.3) and "right cheek" in out["where"] and out["above_floor"]
     assert inw["mm"] == pytest.approx(1.7, abs=0.3) and "left cheek" in inw["where"] and inw["above_floor"]
+    # the volumes land in the right regions and read low but not far off: added 1.13 ml (+3 mm) and 0.76 ml (-2 mm)
+    regions = {r["region"]: r for r in a["change"]["regions"]}
+    assert max(regions.values(), key=lambda r: r["outward_ml"])["region"] == "right cheek"
+    assert max(regions.values(), key=lambda r: r["inward_ml"])["region"] == "left cheek"
+    assert 0.6 < regions["right cheek"]["outward_ml"] < 1.2 and 0.3 < regions["left cheek"]["inward_ml"] < 0.8
     assert png.exists()
     pdf = write_pdf(a, interpretation(a, use_llm=False), tmp_path / "demo.pdf")
     assert pdf.stat().st_size > 20000                                # the heatmap picture is inside

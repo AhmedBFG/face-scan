@@ -30,7 +30,7 @@ from tkinter import filedialog, messagebox, ttk
 
 import config
 from src.ai import history_store
-from src.ai.numbers import change_decimals
+from src.ai.numbers import change_decimals, volume_line
 from src.ui import widgets
 from src.ui.widgets import C, Dashboard, ImageView
 
@@ -186,6 +186,8 @@ def format_report(section):
             kind, _ = judged(ch, label)
             note = {"above": "", "unknown": "  (no noise floor to judge it)", "within": "  (within the noise)"}[kind]
             lines.append(f"Largest {label} change: {c['mm']:.{d}f} mm {c['where']}{note}")
+        if volume_line(ch.get("regions")):
+            lines.append(volume_line(ch.get("regions")))
     lines += ["", section["interpretation"], f"(source: {section['interpretation_source']})"]
     if section.get("interpretation_note"):
         lines.append(section["interpretation_note"])
@@ -236,7 +238,7 @@ def dashboard(section):
                                                               if section.get("interpretation_note") else "")
     return {"verdict": verdict, "headline": HEADLINE[verdict], "reason": reason, "cards": cards,
             "checks": [(c["scan"], c["name"], c["verdict"], c["reason"]) for c in q["checks"]],
-            "says": section["interpretation"], "source": source, "simulated": bool(section["simulated"]),
+            "says": section["interpretation"], "regions": volume_line((ch or {}).get("regions")), "source": source, "simulated": bool(section["simulated"]),
             "truth": truth_line(section)}
 
 

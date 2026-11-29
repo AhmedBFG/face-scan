@@ -52,10 +52,10 @@ from src.core.alignment import icp_align
 from src.core.distance import distance_colors, signed_distance
 from src.core.mesh_io import mesh_stats
 from src.metrics.landmarks import LandmarkDetector, LandmarkError, landmark_metrics
-from src.metrics.surface_stats import distance_stats
+from src.metrics.surface_stats import distance_stats, region_change, region_labels, vertex_areas
 from src.synthetic.bumps import apply_changes
 from src.synthetic.harness import Harness, random_motion
-from src.synthetic.sites import cheek_points, face_sites_with_notes
+from src.synthetic.sites import cheek_points, face_regions
 from src.viewer import plotting as P
 from src.viewer.runs import load_target, out_dir_for, scale_of, update_summary
 
@@ -113,13 +113,18 @@ def measure_change(ref, aligned, floor, heatmap_png):
     res = signed_distance(aligned, ref)
     h = Harness(aligned)
     smoothed = np.where(h.head, h.smooth(res.signed_mm), 0.0)
-    sites, _, site_notes = face_sites_with_notes(np.asarray(ref.vertices), config.UP_AXIS)
+    sites, site_notes = face_regions(np.asarray(ref.vertices), config.UP_AXIS)
     v = np.asarray(aligned.vertices)
+    # regions: the head split around the named sites (within the same reach that "near the ..." uses),
+    # with area, peaks and volume of the change; measured on the same smoothed field as the noise floor
+    labels = region_labels(v, sites, config.REPORT["site_reach_mm"])
+    areas = vertex_areas(v, np.asarray(aligned.triangles))
     change = {
         "outward": _strongest(smoothed, +1.0, v, sites, floor),
         "inward": _strongest(smoothed, -1.0, v, sites, floor),
         "noise_floor_mm": floor,
         "stats": {k: round(x, 4) for k, x in distance_stats(res.signed_mm, CHANGE_THRESHOLD_MM).items()},
+        "regions": region_change(smoothed[h.head], areas[h.head], labels[h.head], floor),
         "heatmap_png": None,
     }
     if heatmap_png is not None:
@@ -463,6 +468,10 @@ def limits(analysis):
         f"The size of a change is an average over the {config.SYNTHETIC['smoothing_neighbours']} nearest points (a "
         "patch about 15 mm across), so that it can be compared with the noise floor. That reads small, sharp "
         "changes too low: a 3 mm swelling 40 mm wide reads about 2.5 mm.",
+        "Volumes count only the part of a change above the noise floor, so that noise adds no volume (none was "
+        "found with no change). They read low: on two test heads 70-100% of a 3-5 mm swelling's volume, and only a "
+        "quarter to two thirds of a 1 mm one (src.viewer.volume_figure). Regions are cut by straight-line distance, not by "
+        "anatomy.",
         "The program cannot tell why a surface moved: a different expression, hair, weight, head pose or a scanning "
         "error all look like change.",
         "Landmark distances are a model's guess of where eyes, nose and mouth are. In tests they followed only about "
@@ -630,6 +639,19 @@ def write_pdf(analysis, interp, path):
              p("share of the second scan that has a counterpart on the first", cell)],
         ]
         story += [Spacer(1, 4), _table(rows, (48, 26, 96))]
+        if change.get("regions"):                      # reports saved before the regions existed have none
+            story.append(Paragraph("Change per region", h2))
+            story.append(p("The head split around the named places (each point belongs to the nearest one within "
+                           f"{config.REPORT['site_reach_mm']:g} mm). Volume counts only the change above the noise floor.",
+                           small))
+            rows = [["Region", "Area", "Peak out", "Peak in", "Above floor", "Volume out", "Volume in"]]
+            for r in change["regions"]:
+                ml = "-" if r["outward_ml"] is None else None           # no floor: no volume (see region_change)
+                rows.append([r["region"], f"{r['area_cm2']:.0f} cm²", f"{r['peak_outward_mm']:.{d}f} mm",
+                             f"{r['peak_inward_mm']:.{d}f} mm",
+                             ml or f"{r['changed_area_cm2']:.1f} cm²", ml or f"{r['outward_ml']:.2f} ml",
+                             ml or f"{r['inward_ml']:.2f} ml"])
+            story.append(_table(rows, (36, 20, 21, 21, 24, 24, 24)))
 
     lm = analysis["landmarks"]
     if lm is not None:

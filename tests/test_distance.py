@@ -14,7 +14,8 @@ import config
 from src.core.alignment import icp_align
 from src.core.distance import colorize_mesh, distance_colors, signed_distance
 from src.core.mesh_io import clean_mesh, load_mesh
-from src.metrics.surface_stats import distance_stats
+from src.ai.numbers import volume_line
+from src.metrics.surface_stats import REST, distance_stats, region_change, region_labels, vertex_areas
 
 
 def sphere(radius):
@@ -142,6 +143,38 @@ def test_stats_values():
     assert s["mean_mm"] == pytest.approx(2 / 3)
     assert s["max_outward_mm"] == 2.0 and s["max_inward_mm"] == 1.0
     assert s["frac_outward"] == pytest.approx(2 / 3)
+
+
+def test_vertex_areas_add_up_to_the_surface():
+    """A 10 x 10 mm square of two triangles: 100 mm2 in total, the shared corners carry two thirds each."""
+    v = np.array([[0, 0, 0], [10, 0, 0], [10, 10, 0], [0, 10, 0]], float)
+    a = vertex_areas(v, np.array([[0, 1, 2], [0, 2, 3]]))
+    assert a.sum() == pytest.approx(100.0) and a[0] == pytest.approx(100 / 3) and a[1] == pytest.approx(50 / 3)
+    assert vertex_areas(np.asarray(sphere(50).vertices), np.asarray(sphere(50).triangles)).sum() == \
+        pytest.approx(4 * np.pi * 50 ** 2, rel=0.01)
+
+
+def test_regions_take_the_nearest_centre_and_volume_counts_only_above_the_floor():
+    v = np.array([[0, 0, 0], [1, 0, 0], [9, 0, 0], [100, 0, 0]], float)
+    labels = region_labels(v, {"a": [0, 0, 0], "b": [10, 0, 0]}, reach_mm=20)
+    assert list(labels) == ["a", "a", "b", REST]                                    # too far from both: the rest
+    d, area = np.array([2.0, 0.3, -1.0, 5.0]), np.full(4, 500.0)                       # 500 mm2 per vertex
+    a, b, rest = region_change(d, area, labels, floor_mm=0.5)
+    assert a["region"] == "a" and a["outward_ml"] == 1.0 and a["inward_ml"] == 0.0     # 2 mm x 500 mm2 = 1 ml; 0.3 is noise
+    assert str(a["inward_ml"]) == "0.0"                                                # not -0.0 (printed "-0.00 ml")
+    assert a["area_cm2"] == 10.0 and a["changed_area_cm2"] == 5.0 and a["peak_outward_mm"] == 2.0
+    assert b["inward_ml"] == 0.5 and b["peak_inward_mm"] == 1.0 and rest["region"] == REST
+    unknown = region_change(d, area, labels)                                           # no floor: no volume
+    assert unknown[0]["outward_ml"] is None and unknown[0]["peak_outward_mm"] == 2.0
+
+
+def test_volume_line_names_the_changed_regions_largest_first():
+    rows = [{"region": "chin", "outward_ml": 0.0, "inward_ml": 0.3},
+            {"region": "right cheek", "outward_ml": 0.84, "inward_ml": 0.0},
+            {"region": "nose", "outward_ml": 0.0, "inward_ml": 0.0}]
+    assert volume_line(rows) == "Volume above the noise floor: right cheek 0.84 ml out; chin 0.30 ml in."
+    assert volume_line(rows[2:]) == "No region changed by more than the noise floor."
+    assert volume_line([{"region": "x", "outward_ml": None, "inward_ml": None}]) == "" == volume_line(None)
 
 
 @pytest.mark.parametrize("shift", [(0, 0, 0), (0, -300, 0), (0, 300, 0), (400, 400, 400)])

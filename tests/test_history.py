@@ -166,4 +166,6 @@ def test_a_failed_comparison_is_kept_as_a_gap_and_the_figure_is_drawn(tmp_path):
     h = add("anna", scan("bad.ply", compared=False), "2026-02-01")
     assert h["entries"][1]["outward"] is None and h["entries"][1]["verdict"] == "fail"
     assert "could not be compared" in history.table(h)[1]
+    assert "most volume: right cheek 0.84 ml" in history.table(h)[0]          # the region volumes are kept
+    assert h["entries"][0]["regions"][0] == {"region": "right cheek", "outward_ml": 0.84, "inward_ml": 0.0}
     assert history.save_trend(h, tmp_path / "trend.png").stat().st_size > 5000

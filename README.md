@@ -294,6 +294,42 @@ Demo results (simulated second scan, noise floor from milestone 3):
 | largest outward change (added +3 mm) | 2.4 mm near the right cheek | 2.5 mm near the right cheek |
 | largest inward change (added -2 mm) | 1.7 mm near the left cheek | 1.5 mm near the left cheek |
 
+### Change per region and volume
+
+The report, the window and the history also say WHERE and HOW MUCH. The head is split around five named
+places (right cheek, left cheek, chin, nose, top of the head; every point belongs to the nearest one within
+40 mm, the rest is "rest of the head"), and for each region the PDF table "Change per region" gives its
+area, the peak change each way, the area above the noise floor and the volume of the change in ml.
+
+- `src/metrics/surface_stats.py` `vertex_areas`, `region_labels`, `region_change` (nothing face-specific)
+- `src/synthetic/sites.py` `face_regions` (the face's region centres)
+- `src/viewer/volume_figure.py` checks the volume against a known bump: `results/<mesh>/m8_volume.png`
+
+```powershell
+face3d\Scripts\python.exe -m src.viewer.volume_figure                       # about 5 s
+face3d\Scripts\python.exe -m src.viewer.volume_figure data\female_head_mm.ply
+```
+
+How the volume is computed: each point stands for a third of the area of its triangles; distance (mm) x area
+(mm²) is a thin slab of volume, and adding them up gives mm³ (1000 mm³ = 1 ml). Only the points whose change
+is above the noise floor are added. Why: adding everything was closer to the truth for a bump, but with no
+change at all it invented up to 0.4 ml per region (chin -0.28 ml, top of the head +0.26 ml on average, from
+the nearest-point distance on curved parts), which would read as a change. Counted above the floor, 20
+no-change scans gave 0.00 ml on both heads. The price: the faint rim of a change is not counted.
+
+Volume found against volume added (bump of 20 mm radius on the right cheek, 0.3 mm noise, 3 scans each):
+
+| added | `head_mm` | `female_head_mm` |
+|---|---|---|
+| +1 mm (0.38 ml) | 22% | 63% |
+| +2 mm (0.76 ml) | 64% | 91% |
+| +3 mm (1.13 ml) | 74% | 97% |
+| +5 mm (1.89 ml) | 83% | 103% |
+| -3 mm dent | 79% | 70% |
+
+In the demo report the right cheek region holds 0.95 ml outward (1.13 ml was added) and the left cheek
+0.51 ml inward (0.76 ml added); every other region 0.00 ml.
+
 ## Milestone 6: demo viewer
 
 What it does: lines the second scan up onto the first and shows it in an Open3D window, colored by how far
@@ -962,6 +998,10 @@ breaking version change, so it was left alone). The noise explainer on slide 7 i
 - **The report reads change sizes low.** The size of a change is the average over the 30 nearest points (a
   patch about 15 mm across), because the noise floor was measured that way and only like can be compared with
   like. A 3 mm swelling 40 mm wide reads 2.4-2.5 mm; smaller, sharper changes read lower still.
+- **Volumes read low, and differently per head.** Only the change above the noise floor is counted, so the
+  rim of a change is lost: 74-97% of a 3 mm swelling's volume on the two heads, 22-63% of a 1 mm one. Regions
+  are cut by straight-line distance to five points, not by anatomy (the nose region reaches the eyes), and a
+  change on a border is split between two regions. Tested with one bump shape at one place.
 - **Quality thresholds are starting values**, tuned on two computer models with simulated noise. The noise
   rule cannot see noise a scanner app has already smoothed away, and it reads real fine detail (hair, beard)
   as noise. A single hole wider than 95 mm in an otherwise closed mesh is mistaken for the scan's edge.

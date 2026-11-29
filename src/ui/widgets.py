@@ -260,7 +260,7 @@ class Dashboard(ttk.Frame):
         elif data["simulated"]:              # the demo, or a simulated scan from another session: no truth to hide
             self.simulated.configure(text="The second scan is SIMULATED (the PDF's Limits say how).")
             self.simulated.grid(row=2, column=0, sticky="ew", pady=(8, 0))
-        self.says_text.configure(text=data["says"])
+        self.says_text.configure(text=data["says"] + (f"\n\n{data['regions']}" if data.get("regions") else ""))
         self.source.configure(text=data["source"])
         self.table.delete(*self.table.get_children())
         self._reasons = {}

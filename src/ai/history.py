@@ -90,6 +90,8 @@ def entry_from(analysis, when=None):
         # None when the scans could not be lined up: the entry is kept so the gap is visible
         "outward": change and {k: change["outward"][k] for k in ("mm", "where", "above_floor")},
         "inward": change and {k: change["inward"][k] for k in ("mm", "where", "above_floor")},
+        # volume above the noise floor per region (report.measure_change); [] for reports made before regions existed
+        "regions": [{k: r[k] for k in ("region", "outward_ml", "inward_ml")} for r in (change or {}).get("regions") or []],
         # a distance the report marked "not usable on this mesh" (jitter too large, e.g. nose-to-chin
         # under a beard) is left out: tens of mm of jitter would be read as a trend
         "landmark_difference_mm": {r["name"]: r["difference_mm"] for r in (lm["rows"] if lm else [])
@@ -119,6 +121,11 @@ def table(history):
             return " (no noise floor measured)" if e["noise_floor_mm"] is None else " (noise)"
 
         parts = [f"{label} {e[label]['mm']:.1f} mm {e[label]['where']}" + judged(label) for label in ("outward", "inward")]
+        vols = [r for r in e.get("regions") or []                           # old entries and no floor: none
+                if r["outward_ml"] is not None and r["outward_ml"] + r["inward_ml"] > 0]
+        if vols:
+            top = max(vols, key=lambda r: r["outward_ml"] + r["inward_ml"])
+            parts.append(f"most volume: {top['region']} {top['outward_ml'] + top['inward_ml']:.2f} ml")
         lines.append(f"{e['when']}  {e['verdict']:4s}  " + " | ".join(parts) + f"  ({e['second_scan']}){flag}")
     return lines
 
