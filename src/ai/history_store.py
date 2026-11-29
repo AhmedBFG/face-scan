@@ -150,7 +150,10 @@ def _field_file(subject, entry):
 def save_field(subject, entry, field):
     """Keep one comparison's change field on the first scan's points (report.field_on_first). The points are
     saved once per person: every entry of a person has the same first scan. float16: 0.001 mm steps at 2 mm,
-    half the size of float32."""
+    half the size of float32. `field` None (the scans could not be lined up) removes this entry's old field."""
+    if field is None:
+        _field_file(subject, entry).unlink(missing_ok=True)
+        return
     d = fields_dir(subject)
     d.mkdir(parents=True, exist_ok=True)
     if not (d / "first_scan_points.npy").exists():
@@ -191,11 +194,14 @@ def delete_person(subject):
 
 CSV_COLUMNS = ("subject", "first_scan", "consent_date", "when", "second_scan", "simulated", "verdict",
                "outward_mm", "outward_where", "outward_above_floor", "inward_mm", "inward_where", "inward_above_floor",
-               "noise_floor_mm", "alignment_rmse_mm", "identity_similarity")
+               "noise_floor_mm", "alignment_rmse_mm", "identity_similarity",
+               # every number of an entry, so the export really holds all of it: written as JSON text in one cell
+               "region_volumes_ml", "landmark_difference_mm")
 
 
 def export_csv(subject, path):
-    """One person's records as a CSV file (opens in Excel), one row per comparison. Returns the number of rows."""
+    """One person's records as a CSV file (opens in Excel), one row per comparison. Returns the number of rows.
+    The change maps of the time-lapse (fields_dir) are point data, not a table, and are not in it."""
     h = load(subject)
     if h is None:
         raise HistoryError(f"no history for {subject!r}")
@@ -208,7 +214,10 @@ def export_csv(subject, path):
             w.writerow([subject, h["reference"], consent, e["when"], e["second_scan"], e["simulated"], e["verdict"],
                         part("outward", "mm"), part("outward", "where"), part("outward", "above_floor"),
                         part("inward", "mm"), part("inward", "where"), part("inward", "above_floor"),
-                        e["noise_floor_mm"], e["alignment_rmse_mm"], e.get("identity_similarity")])
+                        e["noise_floor_mm"], e["alignment_rmse_mm"], e.get("identity_similarity"),
+                        json.dumps({r["region"]: {"out": r["outward_ml"], "in": r["inward_ml"]}
+                                    for r in e.get("regions") or []}),
+                        json.dumps(e.get("landmark_difference_mm") or {})])
     return len(h["entries"])
 
 

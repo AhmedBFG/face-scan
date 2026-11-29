@@ -459,7 +459,9 @@ The history holds face measurements of people (biometric data), so:
   used. Without it nothing is done and nothing is written. People stored before this rule show "consent: not
   recorded". Consent is a statement typed by the operator; the program cannot check it.
 * **Export** everything stored about one person as a CSV file (opens in Excel), for them to take with them:
-  `python -m src.ai.history anna --export anna.csv`, or **Export to CSV...** on the History tab.
+  `python -m src.ai.history anna --export anna.csv`, or **Export to CSV...** on the History tab. One row per
+  comparison; the region volumes and landmark differences are in the last two columns as JSON text. The change
+  maps of the time-lapse are point data, not a table, and are not in the CSV.
 * **Delete** one person completely: `python -m src.ai.history anna --delete` (type the name again to confirm),
   or **Delete this person...** (a warning first). It removes their rows, their old JSON backup (otherwise a
   rebuilt database would read it in again), their saved change fields, their trend figure and their time-lapse. PDF reports are named after scan files, not

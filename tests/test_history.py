@@ -61,6 +61,8 @@ def test_a_person_can_be_exported_and_deleted_completely(tmp_path):
     assert history_store.export_csv("anna", csv_file) == 2
     rows = csv_file.read_text(encoding="utf-8").splitlines()
     assert rows[0].startswith("subject,first_scan,consent_date,when") and rows[1].startswith("anna,") and len(rows) == 3
+    assert rows[0].endswith("region_volumes_ml,landmark_difference_mm")
+    assert "right cheek" in rows[1] and "mouth width" in rows[1]                     # every stored number is exported
     backup = config.HISTORY["dir"] / "anna.json"                                       # an old JSON backup and a figure
     backup.write_text("{}")
     figure = config.RESULTS_DIR / "history_anna.png"
@@ -83,11 +85,19 @@ def test_change_fields_are_kept_for_the_time_lapse_and_deleted_with_the_person()
         a["field"]["values"][:5] = np.nan                                        # off the head
         add("anna", a, when)
     add("anna", scan("failed.ply", compared=False), "2026-04-01")             # no field: left out, not an error
+    rerun = scan("2026-03-01.ply", compared=False)                             # March again, now it fails to line up:
+    add("anna", rerun, "2026-03-01")
+    assert [e["when"] for e, _ in history_store.load_fields("anna")[1]] == ["2026-01-01", "2026-02-01"]   # old map gone
+    a = scan("2026-03-01.ply")
+    a["field"] = {"points": points, "values": np.where(points[:, 0] > 50, 2.0, 0.0).astype(np.float32)}
+    a["field"]["values"][:5] = np.nan
+    add("anna", a, "2026-03-01")                                               # and back
     first, frames = history_store.load_fields("anna")
     assert np.array_equal(first, points) and [e["when"] for e, _ in frames] == ["2026-01-01", "2026-02-01", "2026-03-01"]
     assert np.nanmax(frames[2][1]) == 2.0 and np.isnan(frames[2][1][:5]).all()
     gif, png = timelapse.run("anna")
-    assert Image.open(gif).n_frames == 3 and png.exists()
+    with Image.open(gif) as im:                      # closed again: Windows cannot delete an open file
+        assert im.n_frames == 3 and png.exists()
     removed = history_store.delete_person("anna")
     assert not gif.exists() and not png.exists() and not history_store.fields_dir("anna").exists()
     assert any("fields" in r for r in removed)

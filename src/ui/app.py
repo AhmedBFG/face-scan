@@ -15,7 +15,7 @@ How it looks is in src/ui/widgets.py (sharp text on a scaled display, a result d
 fits its space). The result of a comparison is shown as a dashboard: verdict banner, three numbers, what
 the interpretation says, the quality checks as a table; "Full text" shows the same as plain text.
 
-Non-clinical visualisation prototype, never a medical measurement device (said again in the window).
+Non-clinical visualization prototype, never a medical measurement device (said again in the window).
 """
 import json
 import os
@@ -34,7 +34,7 @@ from src.ai.numbers import change_decimals, volume_line
 from src.ui import widgets
 from src.ui.widgets import C, Dashboard, ImageView
 
-LIMITS = ("Non-clinical visualisation prototype, not a medical device. A change is only meaningful when "
+LIMITS = ("Non-clinical visualization prototype, not a medical device. A change is only meaningful when "
           "it is above the noise floor shown in the report. A simulated change shows the method, not a person.")
 EMPTY = ("Pick a first scan and a second scan from the lists, then press \"Run comparison\".\n\n"
          "No second scan? Press \"Simulated demo\": a known bump and dent are added to the first scan.\n\n"
@@ -696,6 +696,8 @@ class App(tk.Tk):
         self.refresh_subjects()
         self.hist_subject.set("")
         self.history_img.set(None)
+        self._timelapse = None                         # its file is gone
+        self.timelapse_btn.configure(state="disabled")
         self._show_text(self.history_text, f"Deleted {subject}: " + "; ".join(removed) +
                         "\n\nPDF reports in reports/ were not removed: delete those by hand.")
 

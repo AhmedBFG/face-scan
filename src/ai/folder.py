@@ -27,7 +27,6 @@ from pathlib import Path
 import config
 from src.ai import history
 from src.ai.history_store import HistoryError, check_subject
-from src.viewer import timelapse
 
 DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 MESH_SUFFIXES = (".ply", ".obj", ".stl")
@@ -61,7 +60,7 @@ def run(folder, subject, use_llm=None, measure_floor=True, log=print, consent_da
     """Compare every scan of `folder` with the earliest one and add each to `subject`'s history (a new person
     needs `consent_date`, the day they agreed). Returns (history, trend figure path)."""
     from src.ai import report                         # heavy imports (Open3D, MediaPipe) only when it runs
-    from src.viewer import validation_figure
+    from src.viewer import timelapse, validation_figure
 
     check_subject(subject)
     scans = plan(folder)

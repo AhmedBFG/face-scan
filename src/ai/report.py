@@ -499,7 +499,7 @@ def limits(analysis):
 # What the report says about the data it is made from (face measurements are biometric data).
 PRIVACY = (
     "This report, the numbers behind it and any history are kept only on this computer (reports/, results/ and "
-    "data/history/history.db). Nothing is uploaded.",
+    "data/history/: the history database and the change maps of the time-lapse). Nothing is uploaded.",
     "If a language model wrote the interpretation, only the short list of computed numbers was sent to it, never a "
     "scan, a picture or a name.",
     "A person is only added to a history once their consent is recorded. Their history can be exported as a CSV "
@@ -540,7 +540,7 @@ def _decorate(canvas, doc, stamp, first):
         canvas.drawString(20 * mm, h - 16 * mm, "Face scan comparison report")
         canvas.setFillColor(colors.HexColor(LAVENDER))
         canvas.setFont("Helvetica", 9)
-        canvas.drawString(20 * mm, h - 23 * mm, f"Student visualisation prototype  |  not a medical device  |  generated {stamp}")
+        canvas.drawString(20 * mm, h - 23 * mm, f"Student visualization prototype  |  not a medical device  |  generated {stamp}")
     else:
         canvas.setStrokeColor(colors.HexColor(VIOLET))
         canvas.setLineWidth(1.2)
@@ -550,7 +550,7 @@ def _decorate(canvas, doc, stamp, first):
         canvas.drawString(20 * mm, h - 9.5 * mm, "Face scan comparison report")
     canvas.setFillColor(colors.HexColor(GREY))
     canvas.setFont("Helvetica", 7.5)
-    canvas.drawString(20 * mm, 9 * mm, "Face change prototype: a visualisation, not a medical device and not a diagnosis.")
+    canvas.drawString(20 * mm, 9 * mm, "Face change prototype: a visualization, not a medical device and not a diagnosis.")
     canvas.drawRightString(w - 20 * mm, 9 * mm, f"page {doc.page}")
     canvas.restoreState()
 
@@ -579,7 +579,8 @@ def _glance(analysis, style):
                       "ABOVE the noise floor" if c["above_floor"] else "within the noise floor")
             cells.append(cell(f"Largest {label}", f"{c['mm']:.{d}f} mm", f"{c['where']}; {judged}"))
     t = Table([cells], colWidths=[42.5 * mm] * 4)
-    t.setStyle(TableStyle([("BOX", (0, 0), (-1, -1), 0.6, colors.HexColor(LAVENDER)),
+    t.setStyle(TableStyle(([("SPAN", (1, 0), (3, 0))] if ch is None else []) +   # no change: one wide cell, no empty boxes
+                          [("BOX", (0, 0), (-1, -1), 0.6, colors.HexColor(LAVENDER)),
                            ("LINEBEFORE", (1, 0), (-1, -1), 0.4, colors.HexColor(LAVENDER)),
                            ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor(STRIPE)),
                            ("VALIGN", (0, 0), (-1, -1), "TOP"), ("TOPPADDING", (0, 0), (-1, -1), 6),

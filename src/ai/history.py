@@ -105,8 +105,9 @@ def add_entry(subject, analysis, when=None, consent_date=None):
     history = open_history(subject, analysis["reference"]["file"], when, consent_date)
     entry = entry_from(analysis, when)
     store.save_entry(subject, history["reference"], entry, consent_date)
-    if analysis.get("field") is not None:            # none when the scans could not be lined up
-        store.save_field(subject, entry, analysis["field"])
+    # none when the scans could not be lined up; then a field kept from an earlier run of this entry must go too,
+    # or the time-lapse would show a change map for a comparison that failed
+    store.save_field(subject, entry, analysis.get("field"))
     return load(subject)
 
 
@@ -270,6 +271,8 @@ def main():
             if args.export:
                 print(f"wrote {store.export_csv(args.subject, args.export)} rows to {args.export}")
             if args.delete:
+                if load(args.subject) is None:
+                    raise SystemExit(f"no history for {args.subject!r}: nothing deleted")
                 if not args.yes and input(f"Type {args.subject} to delete their whole history: ").strip() != args.subject:
                     raise SystemExit("not deleted")
                 print("deleted:", "; ".join(store.delete_person(args.subject)))
