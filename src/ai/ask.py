@@ -29,10 +29,9 @@ REFUSAL = ("This prototype only describes how the surface changed in shape. It c
 # The false claims "is real", "floor by N" and "no change above" are checked in report.claim_problem (shared with the
 # PDF paragraph). Ask also sees the quality checks, which brought a fourth: "what is wrong with this scan?" (alignment
 # 1.19 mm against a 1 mm warn limit, holes 0.51% against 0.2%) got "1.19 mm, within the warn threshold", every number
-# right. When any check warned or failed, "within/below/under ... threshold/limit/range/level" is discarded. Blunt:
-# it cannot tell which check a sentence is about, so a true sentence about a passed check is discarded too (only the
-# fallback answer is lost). A real answer said "within the acceptable range for the warn threshold": up to 3 words
-# may stand between.
+# right. A "within/below/under ... threshold/limit/range/level" sentence is discarded when it is about a check that
+# warned or failed (within_limit_problem). A real answer said "within the acceptable range for the warn threshold":
+# up to 3 words may stand between.
 WITHIN_LIMIT = re.compile(r"\b(within|below|under|inside)\s+(\w+\s+){0,3}?(threshold|limit|range|level)", re.I)
 # Reference numbers in check reasons that are not measurements of THIS scan: limits ("warn above 1 mm"), the
 # noise-kind check's typical values ("0.3 for independent noise, 0.7 for smooth") and a failed alignment's limits
@@ -83,6 +82,20 @@ def check_lines(section):
     1 mm, fail above 2.5 mm"): the model reads them, but its answer may only use the measured values (answer())."""
     return [f"{c['scan']} {c['name']} check: {c['verdict']}, {c['reason']}" for c in section["quality"]["checks"]
             if c["verdict"] != "pass"]
+
+
+def within_limit_problem(text, checks):
+    """The reason to discard `text`, or None: a sentence calls something within a limit (WITHIN_LIMIT) and is about
+    a quality check that did not pass. A sentence is about the checks it names ("alignment", "hole" for "holes",
+    "point density"); one that names none ("1.19 mm is within acceptable limits") counts as being about all of them,
+    so it is discarded if any check did not pass. `checks` is section["quality"]["checks"]."""
+    for sentence in re.split(r"(?<=[.!?])\s+", text):
+        if not WITHIN_LIMIT.search(sentence):
+            continue
+        named = [c for c in checks if re.search(r"\b" + re.escape(c["name"].rstrip("s")), sentence, re.I)]
+        if any(c["verdict"] != "pass" for c in (named or checks)):
+            return "it called a value within a quality limit, but that quality check warned or failed"
+    return None
 
 
 def _any_above(section):
@@ -157,8 +170,8 @@ def answer(section, question, use_llm=False, generate=None):
         ok, why = validate_text(text, measured, _verdicts(section), config.REPORT["ask_max_sentences"])
         if ok and claim_problem(text, _any_above(section)):
             ok, why = False, claim_problem(text, _any_above(section))
-        elif ok and checks and WITHIN_LIMIT.search(text):
-            ok, why = False, "it called a value within a quality limit, but a quality check warned or failed"
+        elif ok and within_limit_problem(text, section["quality"]["checks"]):
+            ok, why = False, within_limit_problem(text, section["quality"]["checks"])
         if ok:
             return {"text": text.strip(), "source": f"local LLM ({model}), numbers checked", "note": None}
         notes.append(f"The local language model's answer was discarded because {why}.")

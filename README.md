@@ -372,6 +372,11 @@ face3d\Scripts\python.exe -m src.ai.history --demo     # simulated series, resul
 The database holds face measurements of people and sits inside `data/`, which git ignores. Only numbers are
 stored, never meshes or pictures.
 
+The trend picture has three panels: the largest outward/inward change of every scan against the noise-floor band,
+the **volume above the noise floor per region** (outward + inward, ml; regions with 0 ml in every scan are named
+above the panel instead of drawn on top of each other; scans without a noise floor are gaps), and the landmark
+distances. In the simulated demo only the right cheek gains volume: 0, 0.07, 0.47, 0.89 ml for the 0-3 mm swelling.
+
 Why these choices:
 
 - **SQLite, after starting with one JSON file per person.** SQLite comes with Python (nothing installed, no
@@ -824,6 +829,10 @@ no change) is now **WARN** ("looks SMOOTH, smoothness 0.58 ... the floor was mea
 January -> March and the demo stay PASS. The plain demo reads 0.41: the network calls it independent, the hand
 rule alone would warn.
 
+In the window: next to "Person" and "Date", **Noise floor with [independent | smooth] noise** chooses the noise
+"Measure noise floor" simulates (its size stays `sensor_noise_mm`, 0.3 mm). After a comparison whose noise-kind check
+warned, it switches to smooth by itself and the status line says so: press "Measure noise floor", then compare again.
+
 ## Desktop UI (Tkinter)
 
 ```
@@ -931,12 +940,20 @@ above this value" although both were, so "no change ... above" is discarded when
 longer start a second job; Ask always reads the summary of the result on screen; and while the 3D viewer is open it
 answers without the language model (4 GB GPU). The first question takes about a minute (the model is loaded from disk),
 later ones about 7 s; `llm_timeout_s` is 60 s, so a very slow first load falls back to the report's sentences.
+A fourth real run ("What is wrong with this scan?", alignment 1.19 mm against a 1 mm warn limit) needed one
+sentence per problem, so an answer may have up to 5 sentences (`ask_max_sentences`; the PDF paragraph keeps its 3),
+and it said "1.19 mm, **within the warn threshold**", every number right. A "within/below/under ... threshold/
+limit/range/level" sentence is now discarded when it is about a quality check that warned or failed (its name, e.g.
+"alignment" or "holes", is in the sentence; a sentence naming no check counts as being about all of them). The limit
+values inside a check's reason ("warn above 1 mm", "0.3 for independent noise") are removed from the numbers the
+answer may use. The "real", "noise floor by N" and "no change above" checks moved into `report.claim_problem`, so
+they now also guard the PDF interpretation and the history trend sentence, not only Ask.
 
 Limits: the keyword layer matches words, it does not understand the question, so an unusual wording gets the
-help text or more lines than needed. The checks on the model catch wrong numbers and four kinds of wrong claim
-(above/within, "real", a margin above the floor, "no change above" when one is); each was added after a real
-answer got through, and a wrong place or a wrong order still passes, so the source line under every answer says
-which layer answered.
+help text or more lines than needed. The checks on the model catch wrong numbers and five kinds of wrong claim
+(above/within the noise floor, "real", a margin above the floor, "no change above" when one is, "within a limit"
+of a check that warned); each was added after a real answer got through, and a wrong place or a wrong order still
+passes, so the source line under every answer says which layer answered.
 
 Batch check of the whole chain (27 sessions: 3 heads, `head_mm`, `female_head`, `hutubs_pp10`, times 3 sessions
 per scanner, floor measured per session; no alignment failed). "At the right place" = the finding names the

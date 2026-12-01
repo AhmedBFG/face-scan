@@ -76,6 +76,10 @@ def test_only_the_local_model_answers_and_its_numbers_are_checked():
     for said in ("The residual of 1.2 mm is within acceptable limits.",
                  "It is within the acceptable range for the warn threshold."):          # the real run's wording
         assert "within a quality limit" in ask.answer(warned, "Ok?", use_llm=True, generate=lambda m, p: said)["note"]
+    # a sentence about a check that PASSED may say "within" even when another check warned
+    assert "numbers checked" in ask.answer(warned, "Holes?", use_llm=True, generate=lambda m, p:
+                                           "The holes check is within its limit.")["source"]
+    assert ask.within_limit_problem("The alignment is fine. The holes are within the limit.", warned["quality"]["checks"]) is None
     # a reference value in a check's reason is not a measurement of this scan
     smooth = analysis()
     smooth["quality"]["checks"].append({"scan": "both scans", "name": "noise kind", "verdict": "warn", "value": 0.58,

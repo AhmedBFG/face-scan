@@ -136,13 +136,13 @@ def table(history):
 
 def save_trend(history, png):
     """Left: the largest outward (up) and inward (down) change of every entry, with the noise floor
-    as a gray band; a point inside the band cannot be told from noise. Right: how each landmark
-    distance differs from the first scan."""
+    as a gray band; a point inside the band cannot be told from noise. Middle: the volume above the
+    noise floor per region (outward + inward). Right: how each landmark distance differs from the first scan."""
     entries = history["entries"]
     x = np.arange(len(entries))
     nan = float("nan")
-    fig, (ax, ax2) = plt.subplots(1, 2, figsize=(13, 5.8))
-    fig.subplots_adjust(left=0.07, right=0.98, top=0.8, bottom=0.2, wspace=0.22)
+    fig, (ax, ax3, ax2) = plt.subplots(1, 3, figsize=(18, 5.8))
+    fig.subplots_adjust(left=0.05, right=0.99, top=0.8, bottom=0.2, wspace=0.25)
     floor = np.array([e["noise_floor_mm"] if e["noise_floor_mm"] is not None else nan for e in entries])
     if len(x):
         ax.fill_between(x, -floor, floor, color="0.85", label="noise floor (cannot be told from noise)")
@@ -155,13 +155,34 @@ def save_trend(history, png):
     ax.axhline(0.0, color="0.4", lw=0.8)
     ax.set_ylabel("mm (up = outward, down = inward)")
     ax.legend(fontsize=8.5, loc="upper left")
+    # volume per region: None (no floor) and entries made before regions existed are gaps, not zero
+    def volume(e, region):
+        r = next((r for r in e.get("regions") or [] if r["region"] == region), None)
+        return nan if r is None or r["outward_ml"] is None else r["outward_ml"] + r["inward_ml"]
+    zero = []                                        # 0 ml in every scan: named in one line, not drawn on top of each other
+    for region in sorted({r["region"] for e in entries for r in e.get("regions") or []}):
+        ys = np.array([volume(e, region) for e in entries])
+        if np.all(np.isnan(ys)):                     # no floor in any entry: nothing to draw for this region
+            continue
+        if np.nanmax(ys) > 0:
+            ax3.plot(x, ys, "o-", label=region)
+        else:
+            zero.append(region)
+    ax3.set_ylabel("volume above the noise floor, out + in (ml)")
+    if ax3.lines:
+        ax3.legend(fontsize=8.5, loc="upper left")
+    if zero:
+        ax3.set_title("0 ml in every scan: " + ", ".join(zero), fontsize=8.5, color="0.4", wrap=True)
+    elif not ax3.lines:
+        ax3.text(0.5, 0.5, "no volumes: no noise floor measured", ha="center", va="center",
+                 transform=ax3.transAxes, color="0.4")
     for name in sorted({n for e in entries for n in e["landmark_difference_mm"]}):
         ax2.plot(x, [e["landmark_difference_mm"].get(name, nan) for e in entries], "o-", label=name)
     ax2.axhline(0.0, color="0.4", lw=0.8)
     ax2.set_ylabel("landmark distance: difference from the first scan (mm)")
     if ax2.lines[:-1]:
         ax2.legend(fontsize=8.5, loc="best")
-    for a in (ax, ax2):
+    for a in (ax, ax3, ax2):
         a.set_xticks(x, [e["when"] for e in entries], rotation=30, ha="right")
     simulated = any(e["simulated"] for e in entries)
     P.figure_header(fig, f"History of '{history['subject']}'" + (" - SIMULATED scans, no real change" if simulated else ""),

@@ -11,7 +11,7 @@ from PIL import Image
 
 from src.ui.app import (ASK_HINT, App, ask_args, compare_args, dashboard, folder_args, format_floor, format_report,
                         history_args, mesh_choices, parse_answer, parse_session, project_path, session_args,
-                        session_scans_text, summary_file, tail, truth_line, validation_args)
+                        session_scans_text, summary_file, tail, truth_line, validation_args, floor_kind_after)
 
 SECTION = {
     "simulated": True, "interpretation": "The largest outward change is 2.4 mm.", "interpretation_source": "template",
@@ -125,6 +125,10 @@ def test_session_helpers_build_the_commands_and_read_the_scan_summary():
     assert session_args("data/x_mm.ply", "poor scanner")[2:] == ["data/x_mm.ply", "--preset", "poor scanner"]
     assert validation_args("a.ply", 0.6, "smooth")[-4:] == ["--noise-mm", "0.6", "--noise-kind", "smooth"]
     assert validation_args("a.ply") == ["-m", "src.viewer.validation_figure", "a.ply"]            # no noise: as before
+    assert validation_args("a.ply", noise_kind="smooth")[-2:] == ["--noise-kind", "smooth"]       # the window's choice
+    warn = {"quality": {"checks": [{"name": "noise kind", "verdict": "warn"}, {"name": "holes", "verdict": "pass"}]}}
+    calm = {"quality": {"checks": [{"name": "noise kind", "verdict": "pass"}, {"name": "holes", "verdict": "warn"}]}}
+    assert floor_kind_after(warn) == "smooth" and floor_kind_after(calm) is None
     assert parse_session("[Open3D WARNING] x\nSESSION " + json.dumps(SESSION) + "\n") == SESSION
     assert parse_session("nothing here") is None
     assert project_path(config.ROOT / "data" / "a.ply") == str(Path("data") / "a.ply")

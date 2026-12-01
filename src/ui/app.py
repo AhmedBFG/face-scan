@@ -92,6 +92,13 @@ def validation_args(first, noise_mm=None, noise_kind=None):
     return args
 
 
+def floor_kind_after(section):
+    """'smooth' when this comparison's noise-kind check warned (smooth noise, but a floor measured with independent
+    noise): the noise floor should then be measured again with smooth noise. None otherwise."""
+    warned = any(c["name"] == "noise kind" and c["verdict"] == "warn" for c in section["quality"]["checks"])
+    return "smooth" if warned else None
+
+
 def session_args(source, preset):
     """Arguments after `python` for src.synthetic.scan_session: two simulated scan files from `source`
     (blank = the default head) as the chosen scanner."""
@@ -357,8 +364,16 @@ class App(tk.Tk):
         ttk.Entry(who, textvariable=self.subject, width=18).pack(side="left", padx=px(8))
         ttk.Label(who, text="Date of second scan YYYY-MM-DD (optional)").pack(side="left", padx=(px(16), 0))
         ttk.Entry(who, textvariable=self.date, width=13).pack(side="left", padx=px(8))
-        ttk.Checkbutton(top, text="Let a language model write the interpretation (Gemini, then Ollama; "
-                                  "numbers are checked, only numbers are sent)",
+        # the kind of simulated noise "Measure noise floor" uses; set to smooth after a noise-kind warning
+        # (on this line because the button row is full at the default window width)
+        ttk.Label(who, text="Noise floor with").pack(side="left", padx=(px(16), 0))
+        self.floor_kind = tk.StringVar(value=config.SYNTHETIC.get("noise_kind", "independent"))
+        self.floor_kind_box = ttk.Combobox(who, textvariable=self.floor_kind, values=["independent", "smooth"],
+                                           state="readonly", width=11)
+        self.floor_kind_box.pack(side="left", padx=px(8))
+        ttk.Label(who, text="noise").pack(side="left")
+        ttk.Checkbutton(top, text="Use a language model: the interpretation (Gemini, then the local Ollama; only "
+                                  "numbers are sent) and Ask (the local model only); numbers are checked",
                         variable=self.use_llm).grid(row=3, column=0, columnspan=3, sticky="w", pady=px(3))
 
         row = ttk.Frame(f)
@@ -576,13 +591,20 @@ class App(tk.Tk):
         self.compare_img.set((section["change"] or {}).get("heatmap_png"),
                              empty="no heatmap: the scans could not be lined up")
         self.status.configure(text=f"Done. PDF: {self.pdf}")
+        if floor_kind_after(section):
+            self.floor_kind.set(floor_kind_after(section))
+            self.status.configure(text=f"Done. PDF: {self.pdf}. The noise looks smooth: 'Measure noise floor' is "
+                                       "now set to smooth noise.")
 
     def run_floor(self):
         """Measure the noise floor of the first scan's mesh (simulated, about 20 s): without it a comparison
-        cannot say whether a change is above the noise."""
+        cannot say whether a change is above the noise. The noise kind comes from the "Noise floor with" box on
+        the Person/Date line (its size is config.SYNTHETIC sensor_noise_mm)."""
         first = self.first.get().strip()
         self._summary = summary_file(first)
-        self._start(validation_args(first), "Measuring the noise floor (simulated scans, about 20 s)...", self._floor_done)
+        kind = self.floor_kind.get()
+        self._start(validation_args(first, noise_kind=kind),
+                    f"Measuring the noise floor with {kind} noise (simulated scans, about 20 s)...", self._floor_done)
 
     def _floor_done(self, res):
         code, out, err = res
