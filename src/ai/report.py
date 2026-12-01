@@ -46,9 +46,9 @@ from reportlab.lib.utils import ImageReader
 from reportlab.platypus import Image, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
 import config
-from src.ai import history, identity
+from src.ai import history, identity, noise_kind
 from src.ai.numbers import change_decimals
-from src.ai.quality import check_alignment, check_identity, check_scan, overall_verdict
+from src.ai.quality import check_alignment, check_identity, check_noise_kind, check_scan, overall_verdict
 from src.core.alignment import icp_align
 from src.core.distance import distance_colors, signed_distance
 from src.core.mesh_io import mesh_stats
@@ -126,6 +126,7 @@ def measure_change(ref, aligned, floor, heatmap_png):
         "noise_floor_mm": floor,
         "stats": {k: round(x, 4) for k, x in distance_stats(res.signed_mm, CHANGE_THRESHOLD_MM).items()},
         "regions": region_change(smoothed[h.head], areas[h.head], labels[h.head], floor),
+        "noise": noise_kind.detect(h, res.signed_mm),          # smooth or independent (quality check "noise kind")
         "heatmap_png": None,
     }
     if heatmap_png is not None:
@@ -223,6 +224,10 @@ def compare_scans(ref, later, ref_file="first scan", later_file="second scan", s
         analysis["alignment"] = {"rmse_mm": round(align.rmse_mm, 3), "fitness": round(align.fitness, 3)}
         analysis["change"], analysis["notes"], analysis["field"] = measure_change(ref, aligned, noise_floor_mm,
                                                                                   heatmap_png)
+        # the kind of noise the floor was simulated with (as limits() reads it); None: there is no floor
+        floor_kind = None if noise_floor_mm is None else (floor_noise or {}).get(
+            "kind", config.SYNTHETIC.get("noise_kind", "independent"))
+        checks.append(check_noise_kind(analysis["change"]["noise"], floor_kind))
         analysis["landmarks"], face = _landmark_table(ref, aligned, landmark_jitter, landmark_usable)
         if face and "similarity" in face:
             checks.append(check_identity(face["similarity"]))

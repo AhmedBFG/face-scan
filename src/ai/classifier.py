@@ -44,3 +44,16 @@ class SmallClassifier:
         """The class name for every row of x."""
         with torch.no_grad():
             return [self.classes[i] for i in self.net(self._scaled(x)).argmax(dim=1).tolist()]
+
+    def save(self, path):
+        """Everything needed to predict again: the classes, the training scaling and the weights (a few KB)."""
+        torch.save({"classes": self.classes, "mean": self.mean, "std": self.std, "net": self.net}, path)
+
+    @classmethod
+    def load(cls, path):
+        # weights_only=False: the file holds numpy arrays and the network object; only load files this
+        # project wrote itself (models/ is git-ignored and filled by our own scripts)
+        d = torch.load(path, weights_only=False)
+        model = cls(d["classes"])
+        model.mean, model.std, model.net = d["mean"], d["std"], d["net"]
+        return model

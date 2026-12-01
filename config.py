@@ -505,3 +505,21 @@ CHANGE_TYPE = {
     "rule_spread_mm": 12.0,
     "random_seed": 7,
 }
+
+# ----------------------------------------------------------------------------
+# Noise-kind detector (src/ai/noise_kind.py): is the noise of a comparison smooth or independent?
+# ----------------------------------------------------------------------------
+NOISE_KIND = {
+    "scans_per_head": 80,               # half independent, half smooth noise
+    "noise_mm": (0.1, 1.0),             # per-point noise drawn from this range (the noise sweep's range)
+    "bump_share": 0.5,                  # share of scans that also carry a real 2-5 mm change, so a change
+    "height_mm": (2.0, 5.0),            # does not pass for noise
+    # The hand rule, set from geometry BEFORE any result was seen: averaging over 30 points shrinks the spread
+    # of independent noise to 1/sqrt(30) = 0.18 of itself and leaves smooth noise (already an average over
+    # such a patch) at about 0.9. Halfway between on a log scale (sqrt(0.18 x 0.9)) is 0.4.
+    "rule_smoothness": 0.4,
+    "random_seed": 7,
+    # The network trained on every data/*_mm.ply head by src.viewer.noise_kind_figure; without it the report
+    # uses the hand rule (and says so). Our own file, a few KB, git-ignored like every model file.
+    "model": MODELS_DIR / "noise_kind.pt",
+}

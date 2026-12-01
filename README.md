@@ -788,6 +788,42 @@ the independent case, and a wave much longer than the patch is absorbed by the a
 real shape change). Only a measurement on a real scanner (two scans of one person) can say which row applies.
 So read the table as a range: if the scanner is this noisy, changes smaller than the floor are not visible.
 
+### Noise-kind detector: is this comparison's noise smooth?
+
+The sweep's warning, turned into a check. Every comparison now gets a quality line **noise kind**: it WARNS when
+the change map's noise looks smooth but the noise floor was measured with independent noise, because that floor
+is then about three times too low and noise is reported as change.
+
+```powershell
+face3d\Scripts\python.exe -m src.viewer.noise_kind_figure      # both tests + trains the network (about 30 s)
+```
+
+- `src/ai/noise_kind.py` the measurement, the hand rule, the simulated scans and the leave-one-head-out test
+- `src/ai/quality.py` `check_noise_kind`; `src/viewer/noise_kind_figure.py` `results/noise_kind/m10_noise_kind.png`
+- the trained network is saved to `models/noise_kind.pt` (4 KB, git-ignored like every model file). Run the
+  command once on a new copy of the project: until then the report uses the hand rule and says so.
+
+How: the change map is averaged over each point's 30 nearest points, as for every number in the report.
+Averaging 30 independent values shrinks their spread to 1/√30 ≈ 0.18; smooth noise is already such an average,
+so it keeps most of its spread. **Smoothness** = spread after averaging / spread before (robust spreads, so a
+real local change barely moves them). The hand rule (smooth above 0.4, halfway between 0.18 and 0.9 on a log
+scale) was set before any result was seen. A small network (the same as the other classifiers) also gets the
+smoothness after averaging twice and the size of the spread.
+
+| test | hand rule | small network |
+|---|---|---|
+| 240 harness scans (3 heads, noise 0.1-1 mm, half with a 2-5 mm change), each head judged by a network trained on the other two | 225 | **235** |
+| 26 saved scan sessions (own points per scan, noise on both scans, 5 heads incl. HUTUBS), network trained on all 3 heads | 25 | **26** |
+
+**The network is better, so the report uses it.** The rule's mistakes are almost all independent noise below
+0.25 mm, where the smooth leftovers of the alignment outweigh the tiny noise (smoothness 0.4-0.75); its one
+session miss was a good-scanner session at 0.43. Smooth noise read 0.6-0.8, not the 0.9 guessed beforehand.
+
+What it changes, on folder-demo's visits: January -> February (the false alarm above: a typical-scanner scan with
+no change) is now **WARN** ("looks SMOOTH, smoothness 0.58 ... the floor was measured with independent noise");
+January -> March and the demo stay PASS. The plain demo reads 0.41: the network calls it independent, the hand
+rule alone would warn.
+
 ## Desktop UI (Tkinter)
 
 ```
@@ -1021,6 +1057,12 @@ breaking version change, so it was left alone). The noise explainer on slide 7 i
   mouth or nose was changed, yet mouth width and nose tip projection each drifted by about 2-3 mm across the
   four visits. Read them against the landmark jitter, not by eye.
 - **The history demo is simulated** and its dates are made up. No real series of scans exists yet.
+- **The noise-kind check knows two simulated noise models only.** Smooth noise is simulated as independent
+  noise averaged over the 30-point patch; a real scanner's noise may be smooth over a shorter or longer
+  distance, which would read in between. The map holds the noise of both scans and any leftover misalignment.
+  It warns about the floor; it does not correct it (measure the floor again with `--noise-kind smooth`). The
+  network was trained and tested on simulated scans of 3 heads (plus sessions from 5); the hand rule decides
+  when the network file is missing, and it would warn on the plain demo (0.41 against its 0.4).
 - **The time-lapse shows only comparisons saved since it exists.** Older entries have no field and are left
   out (the output says how many). Each value is copied from the NEAREST point of the second scan, which is
   fine for scans of similar density; a much coarser second scan would show its point pattern. The GIF has 256
