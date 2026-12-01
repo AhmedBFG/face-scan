@@ -21,7 +21,7 @@ import re
 from pathlib import Path
 
 import config
-from src.ai.numbers import change_decimals, volume_line
+from src.ai.numbers import change_decimals, confidence_line, volume_line
 from src.ai.report import _ollama_generate, claim_problem, facts, validate_text, verdicts_of
 
 REFUSAL = ("This prototype only describes how the surface changed in shape. It cannot say what caused a change, "
@@ -48,7 +48,8 @@ HELP = ("I can answer from this report about where and how much the surface chan
 TOPICS = (
     (("where", "most", "large", "big", "outward", "inward", "swell", "dent", "grew", "moved", "cheek",
       "chin", "nose"), ("largest",)),
-    (("noise", "floor", "real", "reliab", "trust", "sure", "signific", "above", "within"), ("largest", "noise floor")),
+    (("noise", "floor", "real", "reliab", "trust", "sure", "signific", "above", "within", "certain", "range",
+      "repeat"), ("largest", "noise floor", "how sure")),
     (("volume", "ml", "much", "region", "area"), ("volume", "no region")),
     (("quality", "scan", "good", "bad", "warn", "fail", "pass", "smooth", "hole"), ("scan quality", "both scans",
                                                                                      "first scan", "second scan")),
@@ -69,6 +70,8 @@ def ask_facts(section):
         # one line per region: in a single list the 3B model still missed the nose
         lines += [f"no change above the noise floor in the {r['region']}" for r in ch["regions"]
                   if r["outward_ml"] == 0 and r["inward_ml"] == 0]
+    if confidence_line(ch):                      # only for a comparison run with --confidence
+        lines.append(confidence_line(ch))
     lines += check_lines(section)
     if section.get("alignment"):
         lines.append(f"alignment residual on the stable regions: {section['alignment']['rmse_mm']:.2f} mm")

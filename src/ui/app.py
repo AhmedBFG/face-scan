@@ -30,7 +30,7 @@ from tkinter import filedialog, messagebox, ttk
 
 import config
 from src.ai import history_store
-from src.ai.numbers import change_decimals, volume_line
+from src.ai.numbers import change_decimals, confidence_line, volume_line
 from src.ui import widgets
 from src.ui.widgets import C, Dashboard, ImageView
 
@@ -46,15 +46,17 @@ HEADLINE = {"pass": "Scans are fine to compare", "warn": "Compare with care", "f
 # ----------------------------------------------------------------------------
 # Pure helpers (no window needed, tested in tests/test_ui.py)
 # ----------------------------------------------------------------------------
-def compare_args(first, second, use_llm, subject, date, consent=False):
+def compare_args(first, second, use_llm, subject, date, consent=False, confidence=False):
     """Arguments after `python` for src.ai.report. A blank first scan means the default mesh and a blank
     second scan means a simulated change (the report's own behaviour). A date and consent only matter with
-    a subject (consent: a new person agreed to be stored)."""
+    a subject (consent: a new person agreed to be stored). confidence: also the how-sure map (a few seconds more)."""
     args = ["-m", "src.ai.report", first or str(config.DEFAULT_MESH)]
     if second:
         args.append(second)
     if not use_llm:
         args.append("--no-llm")
+    if confidence:
+        args.append("--confidence")
     if subject:
         args += ["--subject", subject]
         if date:
@@ -212,6 +214,8 @@ def format_report(section):
             lines.append(f"Largest {label} change: {c['mm']:.{d}f} mm {c['where']}{note}")
         if volume_line(ch.get("regions")):
             lines.append(volume_line(ch.get("regions")))
+        if confidence_line(ch):
+            lines.append(confidence_line(ch))
     lines += ["", section["interpretation"], f"(source: {section['interpretation_source']})"]
     if section.get("interpretation_note"):
         lines.append(section["interpretation_note"])
@@ -262,7 +266,9 @@ def dashboard(section):
                                                               if section.get("interpretation_note") else "")
     return {"verdict": verdict, "headline": HEADLINE[verdict], "reason": reason, "cards": cards,
             "checks": [(c["scan"], c["name"], c["verdict"], c["reason"]) for c in q["checks"]],
-            "says": section["interpretation"], "regions": volume_line((ch or {}).get("regions")), "source": source, "simulated": bool(section["simulated"]),
+            "says": section["interpretation"],
+            "regions": "\n\n".join(x for x in (volume_line((ch or {}).get("regions")), confidence_line(ch)) if x),
+            "source": source, "simulated": bool(section["simulated"]),
             "truth": truth_line(section)}
 
 
@@ -302,6 +308,7 @@ class App(tk.Tk):
         self.first, self.second = tk.StringVar(), tk.StringVar()
         self.subject, self.date = tk.StringVar(), tk.StringVar()
         self.use_llm = tk.BooleanVar(value=config.REPORT["use_local_llm"])
+        self.use_confidence, self.show_confidence = tk.BooleanVar(value=False), tk.BooleanVar(value=False)
         self.full_text = tk.BooleanVar(value=False)
         self.preset = tk.StringVar(value=config.SIM_SESSION["default"])
         self.hist_subject = tk.StringVar()
@@ -375,6 +382,12 @@ class App(tk.Tk):
         ttk.Checkbutton(top, text="Use a language model: the interpretation (Gemini, then the local Ollama; only "
                                   "numbers are sent) and Ask (the local model only); numbers are checked",
                         variable=self.use_llm).grid(row=3, column=0, columnspan=3, sticky="w", pady=px(3))
+        sure = ttk.Frame(top)
+        sure.grid(row=4, column=0, columnspan=3, sticky="w", pady=px(3))
+        ttk.Checkbutton(sure, text=f"How sure: re-run the comparison {config.CONFIDENCE['runs']} times with fresh "
+                                   "simulated noise (a few seconds more)", variable=self.use_confidence).pack(side="left")
+        ttk.Checkbutton(sure, text="Show its map instead of the heatmap", variable=self.show_confidence,
+                        command=self._show_image).pack(side="left", padx=(px(16), 0))
 
         row = ttk.Frame(f)
         row.grid(row=1, column=0, columnspan=2, sticky="ew", padx=px(10), pady=px(8))
@@ -568,7 +581,8 @@ class App(tk.Tk):
         if not go:
             self._show_message(f"Nothing was done: {subject} is only stored after they agreed.")
             return
-        args = compare_args(first, second, self.use_llm.get(), subject, self.date.get().strip(), consent)
+        args = compare_args(first, second, self.use_llm.get(), subject, self.date.get().strip(), consent,
+                            self.use_confidence.get())
         self._summary = summary_file(first)
         self._start(args, "Comparing (the first run loads models, this can take a minute)...", self._compare_done)
 
@@ -588,13 +602,25 @@ class App(tk.Tk):
             self._show_message(format_report(section))
         else:
             self._show_dashboard(section)
-        self.compare_img.set((section["change"] or {}).get("heatmap_png"),
-                             empty="no heatmap: the scans could not be lined up")
         self.status.configure(text=f"Done. PDF: {self.pdf}")
+        self._show_image()                             # after: it may say why the how-sure map is missing
         if floor_kind_after(section):
             self.floor_kind.set(floor_kind_after(section))
             self.status.configure(text=f"Done. PDF: {self.pdf}. The noise looks smooth: 'Measure noise floor' is "
                                        "now set to smooth noise.")
+
+    def _show_image(self):
+        """The heatmap of the result on screen, or its how-sure map when that box is ticked and the comparison
+        has one (it was run with "How sure")."""
+        ch = (self._section or {}).get("change") or {}
+        sure = (ch.get("confidence") or {}).get("png")
+        if self.show_confidence.get() and sure:
+            self.compare_img.set(sure)
+            return
+        if self.show_confidence.get() and self._section is not None:
+            self.status.configure(text="This result has no how-sure map: tick \"How sure\" and run it again.")
+        if self._section is not None:
+            self.compare_img.set(ch.get("heatmap_png"), empty="no heatmap: the scans could not be lined up")
 
     def run_floor(self):
         """Measure the noise floor of the first scan's mesh (simulated, about 20 s): without it a comparison
@@ -662,7 +688,7 @@ class App(tk.Tk):
         self._show_message(self._session_log + "\nStep 3 of 3: comparing scan B with scan A and writing the report...")
         first, second = self.first.get().strip(), self.second.get().strip()
         self._summary = summary_file(first)
-        self._start(compare_args(first, second, self.use_llm.get(), "", ""),
+        self._start(compare_args(first, second, self.use_llm.get(), "", "", confidence=self.use_confidence.get()),
                     "Step 3 of 3: comparing the two scans (about a minute)...", self._compare_done)
 
     def ask_report(self):

@@ -20,6 +20,24 @@ def change_decimals(change):
     return 1
 
 
+def confidence_line(change):
+    """The how-sure result (src/ai/confidence.py) as one sentence; '' when the comparison was run without it."""
+    c = (change or {}).get("confidence")
+    if not c:
+        return ""
+    if "outward_range_mm" not in c:
+        return f"How sure: not measured ({c.get('note', 'no spread')})."
+    (ol, oh), (il, ih) = c["outward_range_mm"], c["inward_range_mm"]
+    # short: in the window it sits under the heatmap, and every extra line takes height from the picture
+    text = (f"How sure ({c['runs']} re-runs): a repeat scan would likely read {ol:.1f}-{oh:.1f} mm outward, "
+            f"{il:.1f}-{ih:.1f} mm inward")
+    s = c.get("shares")
+    if s:
+        text += (f"; clearly changed {s['clearly changed'] * 100:.1f}% of the head, possibly "
+                 f"{s['possibly changed'] * 100:.1f}%")
+    return text + "."
+
+
 def volume_line(regions):
     """The regions that changed by more than the noise floor, largest volume first, as one sentence; '' when there
     are no region rows or no floor (then there are no volumes, see surface_stats.region_change)."""

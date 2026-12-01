@@ -833,6 +833,39 @@ In the window: next to "Person" and "Date", **Noise floor with [independent | sm
 "Measure noise floor" simulates (its size stays `sensor_noise_mm`, 0.3 mm). After a comparison whose noise-kind check
 warned, it switches to smooth by itself and the status line says so: press "Measure noise floor", then compare again.
 
+### How sure: the confidence map
+
+The noise floor is one number for the whole head. The how-sure map says, per point and for the two largest
+changes, how much a reading could have come out differently. Optional, because it costs time: about 0.2 s per
+re-run on this laptop, 30 re-runs (`CONFIDENCE` in `config.py`).
+
+```powershell
+face3d\Scripts\python.exe -m src.ai.report --confidence             # the demo, with a "How sure" section in the PDF
+face3d\Scripts\python.exe -m src.ai.confidence                      # the check below, results/confidence/m11_confidence.png
+```
+
+In the window: tick **How sure** before "Run comparison"; **Show its map instead of the heatmap** switches the
+picture. The sentence appears under "What this says", in "Full text", in the PDF, and Ask can answer "How sure is it?".
+
+How (`src/ai/confidence.py`): the aligned second scan gets a fresh draw of simulated noise (the size and kind the
+noise floor was measured with) and a small turn and shift (up to 2 degrees and 2 mm), is aligned again and measured
+exactly like the comparison (same 30-point averaging, same head area). Two things make a reading wobble, and both
+are in each re-run: where ICP stops, and the scanner's noise. The re-runs' spread `s` is how much one reading
+wobbles. **A repeat scan differs from this one by two such wobbles**, so it would likely (9 in 10) read within
+reading ± 1.645 × √2 × `s`. Per point the same range gives three classes against the noise floor F: **clearly
+changed** (even the low end is beyond F), **within the noise** (the whole range is inside ±F), **possibly changed**
+(the range crosses F).
+
+Why the √2, found by testing: the first version gave the re-runs' own 5th-95th percentile. Fresh simulated scans
+(same change, own noise and pose) then fell inside only 5 of 10 times outward. That range showed how this scan's
+reading wobbles, but left out that this reading is itself one draw. With ± 1.645 × √2 × `s`, 5 comparisons × 20
+fresh scans: **96 of 100 outward and 92 of 100 inward readings inside** (about 90 expected), so the ranges are fair
+and slightly on the safe side.
+
+On the demo (+3 mm right cheek, -2 mm left, floor 0.62 mm): outward 2.4 mm, a repeat scan likely 2.3-2.5 mm;
+inward 1.7 mm, likely 1.5-1.8 mm; clearly changed 0.7% of the head (the two cheek patches), possibly 0.9% (their
+rims and a strip at the neck line), the rest within the noise. No re-run failed to align.
+
 ## Desktop UI (Tkinter)
 
 ```
@@ -1116,6 +1149,12 @@ breaking version change, so it was left alone). The noise explainer on slide 7 i
   mouth or nose was changed, yet mouth width and nose tip projection each drifted by about 2-3 mm across the
   four visits. Read them against the landmark jitter, not by eye.
 - **The history demo is simulated** and its dates are made up. No real series of scans exists yet.
+- **The how-sure ranges are only as right as the simulated noise.** They come from re-running the comparison
+  with fresh SIMULATED noise of the size and kind the floor was measured with; a real scanner whose noise is
+  larger or differently shaped gives a wider real spread than the range says. The first scan's own noise, pose
+  and expression are not in it. Checked on one head, one simulated change and independent noise only (96 and 92
+  of 100 inside a 9-in-10 range); with smooth noise the coverage was not measured. It assumes the readings
+  wobble evenly (a normal spread).
 - **The noise-kind check knows two simulated noise models only.** Smooth noise is simulated as independent
   noise averaged over the 30-point patch; a real scanner's noise may be smooth over a shorter or longer
   distance, which would read in between. The map holds the noise of both scans and any leftover misalignment.

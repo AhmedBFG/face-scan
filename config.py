@@ -515,6 +515,29 @@ CHANGE_TYPE = {
 }
 
 # ----------------------------------------------------------------------------
+# Confidence map (src/ai/confidence.py): how sure is the change map? Optional (report --confidence, a box in the
+# window): each re-run costs one alignment and one distance map, so it makes a comparison slower.
+# ----------------------------------------------------------------------------
+CONFIDENCE = {
+    # re-runs of the alignment + distance map (about 0.2 s each on head_mm on this laptop). Their spread is what is used, and a
+    # spread from 10 values is itself uncertain by about a quarter; from 30 by about an eighth.
+    "runs": 30,
+    # Each re-run first adds a fresh draw of simulated scanner noise (the size and kind the noise floor was measured
+    # with) and turns/moves the second scan a little, so the alignment starts from a different pose and must find
+    # the line-up again. Small: a nudge ICP always recovers from (tested to 20 degrees), not a new random pose.
+    "nudge_rotation_deg": 2.0,
+    "nudge_shift_mm": 2.0,
+    # "likely between": where a REPEAT scan of the same face would read, 9 times out of 10. A repeat scan differs
+    # from this one by two draws of noise (this scan's and its own), so the range is the reading +- 1.645 x sqrt(2)
+    # x the spread of the re-runs. A first version used the re-runs' own 5th-95th percentile: fresh simulated
+    # scans then fell inside only 5 of 10 times, because it left out that this scan's reading is itself one draw.
+    "likely": 0.90,
+    "random_seed": 11,
+    # map colours: clearly out / clearly in / possibly changed / within the noise
+    "colors": {"out": "#b2182b", "in": "#2166ac", "possible": "#f4a261", "within": "#d9d9d9"},
+}
+
+# ----------------------------------------------------------------------------
 # Noise-kind detector (src/ai/noise_kind.py): is the noise of a comparison smooth or independent?
 # ----------------------------------------------------------------------------
 NOISE_KIND = {

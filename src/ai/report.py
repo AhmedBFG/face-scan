@@ -43,11 +43,11 @@ from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import mm
 from reportlab.lib.utils import ImageReader
-from reportlab.platypus import Image, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+from reportlab.platypus import Image, KeepTogether, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
 import config
-from src.ai import history, identity, noise_kind
-from src.ai.numbers import change_decimals
+from src.ai import confidence, history, identity, noise_kind
+from src.ai.numbers import change_decimals, confidence_line
 from src.ai.quality import check_alignment, check_identity, check_noise_kind, check_scan, overall_verdict
 from src.core.alignment import icp_align
 from src.core.distance import distance_colors, signed_distance
@@ -188,7 +188,7 @@ def _landmark_table(ref, aligned, jitter, usable):
 
 def compare_scans(ref, later, ref_file="first scan", later_file="second scan", scale=1.0, simulated=False,
                   heatmap_png=None, noise_floor_mm=None, landmark_jitter=None, landmark_usable=None, session=None,
-                  floor_noise=None):
+                  floor_noise=None, with_confidence=False):
     """Quality-check both scans, align the second onto the first and measure the change.
 
     Returns the `analysis` dict everything else in this module works from:
@@ -200,6 +200,8 @@ def compare_scans(ref, later, ref_file="first scan", later_file="second scan", s
       simulated, notes
       session             the hidden truth of a simulated scan session (src/synthetic/scan_session.py) or None
       floor_noise         {mm, kind} of the noise the noise floor was MEASURED with (the validation's settings)
+    with_confidence: also re-run the comparison (src/ai/confidence.py, a few seconds more) and put the ranges and the
+    how-sure map in change["confidence"] (the map next to the heatmap, m5_confidence.png).
     noise_floor_mm / landmark_jitter / landmark_usable come from the validation runs of the FIRST scan
     (results/<mesh>/summary.json); without them the report says that a change cannot be judged.
     A failed alignment is not an error here: it gives a "fail" verdict and a report without a heatmap."""
@@ -228,6 +230,9 @@ def compare_scans(ref, later, ref_file="first scan", later_file="second scan", s
         floor_kind = None if noise_floor_mm is None else (floor_noise or {}).get(
             "kind", config.SYNTHETIC.get("noise_kind", "independent"))
         checks.append(check_noise_kind(analysis["change"]["noise"], floor_kind))
+        if with_confidence:
+            png = None if heatmap_png is None else Path(heatmap_png).with_name("m5_confidence.png")
+            analysis["change"]["confidence"] = confidence.confidence(ref, aligned, noise_floor_mm, floor_noise, png)
         analysis["landmarks"], face = _landmark_table(ref, aligned, landmark_jitter, landmark_usable)
         if face and "similarity" in face:
             checks.append(check_identity(face["similarity"]))
@@ -698,6 +703,24 @@ def write_pdf(analysis, interp, path):
                              ml or f"{r['changed_area_cm2']:.1f} cm²", ml or f"{r['outward_ml']:.2f} ml",
                              ml or f"{r['inward_ml']:.2f} ml"])
             story.append(_table(rows, (36, 20, 21, 21, 24, 24, 24)))
+        if change.get("confidence"):                   # only when asked for (--confidence)
+            c = change["confidence"]
+            part = [Paragraph("How sure", h2), p(confidence_line(change))]
+            if c.get("png"):
+                w, h = ImageReader(c["png"]).getSize()
+                part.append(Image(c["png"], width=170 * mm, height=170 * mm * h / w))
+            story.append(KeepTogether(part))           # the heading and its sentence go with the map, not apart
+            if "outward_range_mm" in c:                # too few re-runs aligned: no ranges to explain
+                story.append(p(f"The comparison was done {c['runs']} more times, each with a fresh draw of simulated scanner "
+                           "noise (the kind and size the noise floor was measured with) and a slightly different start "
+                           "for the alignment. Their spread shows how much one reading wobbles; a repeat scan differs by "
+                           f"two such wobbles, and the ranges hold {c.get('likely', 0.9):.0%} of them. Clearly changed: "
+                           "even the low end of the range is beyond the noise floor; within the noise: the whole range "
+                           "is inside it. In a check with simulated scans 96 of 100 outward and 92 of 100 inward repeat "
+                           "readings fell inside their ranges (src.ai.confidence). It knows only the simulated noise, "
+                           "not a real scanner's, and nothing about expression or pose."
+                           + (f" {c['failed_runs']} re-run(s) could not be aligned and were left out."
+                              if c.get("failed_runs") else ""), small))
 
     lm = analysis["landmarks"]
     if lm is not None:
@@ -741,8 +764,10 @@ def _floor_noise(saved):
     return None if not s else {"mm": s["sensor_noise_mm"], "kind": s.get("noise_kind", "independent")}
 
 
-def run(ref_arg=None, later_arg=None, use_llm=None, out_pdf=None, subject=None, when=None, consent_date=None):
+def run(ref_arg=None, later_arg=None, use_llm=None, out_pdf=None, subject=None, when=None, consent_date=None,
+        with_confidence=False):
     """Compare (or simulate) and write heatmap, PDF and summary. Returns (analysis, pdf path).
+    with_confidence: add the how-sure ranges and map (src/ai/confidence.py, a few seconds more).
     With `subject` the comparison is also added to that person's history (src/ai/history.py), dated
     `when` (YYYY-MM-DD, the day of the second scan; default today). A new person needs `consent_date`."""
     ref, ref_path = load_target(ref_arg)
@@ -775,7 +800,7 @@ def run(ref_arg=None, later_arg=None, use_llm=None, out_pdf=None, subject=None, 
         simulated=not later_arg or session is not None or foreign is not None, heatmap_png=out / "m5_heatmap.png",
         noise_floor_mm=saved.get("validation", {}).get("noise_floor_mm"),
         landmark_jitter=lm.get("noise_floor_mm"), landmark_usable=lm.get("usable"), session=session,
-        floor_noise=_floor_noise(saved))
+        floor_noise=_floor_noise(saved), with_confidence=with_confidence)
     analysis["foreign_session"] = foreign
     interp = interpretation(analysis, use_llm)
     pdf = write_pdf(analysis, interp, out_pdf or config.REPORTS_DIR / f"{ref_path.stem}_vs_{later_stem}.pdf")
@@ -800,11 +825,14 @@ def main():
     ap.add_argument("--date", help="day of the second scan for the history, YYYY-MM-DD (default: today)")
     ap.add_argument("--consent", action="store_true", help="the person agreed to be stored (needed the first time "
                                                            "a person is added; recorded with today's date)")
+    ap.add_argument("--confidence", action="store_true", help="also measure how sure the change map is: re-run the "
+                                                              "comparison (src.ai.confidence, a few seconds more)")
     args = ap.parse_args()
     try:
         analysis, pdf = run(args.first, args.second, use_llm=False if args.no_llm else None, out_pdf=args.out,
                             subject=args.subject, when=args.date,
-                            consent_date=f"{datetime.now():%Y-%m-%d}" if args.consent else None)
+                            consent_date=f"{datetime.now():%Y-%m-%d}" if args.consent else None,
+                            with_confidence=args.confidence)
     except history.HistoryError as e:            # bad subject name / date, or a different first scan
         raise SystemExit(f"nothing was done, the history refused the entry: {e}")
     print(f"quality: {analysis['quality']['verdict'].upper()}")
@@ -814,6 +842,8 @@ def main():
         for label in ("outward", "inward"):
             c = analysis["change"][label]
             print(f"largest {label} change: {c['mm']:.1f} mm {c['where']}")
+        if confidence_line(analysis["change"]):
+            print(confidence_line(analysis["change"]))
     print("saved", pdf)
 
 
