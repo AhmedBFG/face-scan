@@ -16,6 +16,7 @@ def test_keyword_answers_come_from_the_report():
     assert "Volume above the noise floor: right cheek 0.84 ml out" in ask.answer(a, "How much volume?")["text"]
     assert "Largest" not in ask.answer(a, "How much volume?")["text"]          # the specific topic, not every change
     assert "noise floor: 0.6 mm" in ask.answer(a, "Is the change real?")["text"].lower()
+    assert "No change above the noise floor in the chin." in ask.answer(a, "Did the chin change?")["text"]   # unchanged too
     other = ask.answer(a, "What colour is the sky?")
     assert other["text"] == ask.HELP and other["source"].startswith("fixed text")
 
@@ -37,6 +38,16 @@ def test_only_the_local_model_answers_and_its_numbers_are_checked():
     made_up = ask.answer(analysis(), "Where did it change most?", use_llm=True,
                          generate=lambda m, p: "It grew by 7.5 mm.")
     assert "2.9 mm" in made_up["text"] and "7.5" in made_up["note"]                     # back to the report's sentences
+    # the first real run's answer: every number right, but "real" is more than the report can say
+    real = ask.answer(analysis(), "Is it real?", use_llm=True,
+                      generate=lambda m, p: "The change on the cheek is real, as 2.9 mm is above the noise floor.")
+    assert real["source"] == "the report's own sentences" and "called a change real" in real["note"]
+    fine = ask.answer(analysis(), "Is it real?", use_llm=True,
+                      generate=lambda m, p: "It is not a real change: the scan is simulated, 2.9 mm is above the noise floor.")
+    assert "numbers checked" in fine["source"]
+    margin = ask.answer(analysis(), "Where?", use_llm=True,
+                        generate=lambda m, p: "It changed most near the right cheek, above the noise floor by 2.9 mm.")
+    assert "never computes" in margin["note"]
     offline = ask.answer(analysis(), "Where did it change most?", use_llm=True, generate=lambda m, p: 1 / 0)
     assert "not available" in offline["note"] and "2.9 mm" in offline["text"]
 

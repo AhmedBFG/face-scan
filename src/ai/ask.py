@@ -26,15 +26,22 @@ from src.ai.report import _ollama_generate, facts, validate_text, verdicts_of
 
 REFUSAL = ("This prototype only describes how the surface changed in shape. It cannot say what caused a change, "
            "whether it matters for health, or what to do about it: ask a doctor about that.")
+# Found in the first real run: "The change on the cheek is real, as ... is above the noise floor", every number right.
+# Above the floor is not "real": an expression or pose looks the same (and that scan was simulated). Only the
+# affirmative form is caught, so "not a real change" from the facts is still allowed.
+REAL_CLAIM = re.compile(r"\b(is|are|was|were|looks|seems)\s+(really\s+|truly\s+|a\s+)?(real|true|genuine)\b", re.I)
+# Second real run: "above the noise floor by 2.5 mm", where 2.5 mm is the change itself. The report never computes
+# how far a change is above the floor, so any "floor by <number>" is a made-up relation with a real number.
+FLOOR_MARGIN = re.compile(r"noise floor by\s+\d", re.I)
 HELP = ("I can answer from this report about where and how much the surface changed, the noise floor, the volume "
         "per region and the scan quality.")
 
 # question words (matched as word beginnings: "swell" matches "swelling") -> the start of the fact lines that answer
 TOPICS = (
     (("where", "most", "large", "big", "outward", "inward", "swell", "dent", "grew", "moved", "cheek",
-      "chin", "nose"), ("largest",)),
+      "chin", "nose"), ("largest", "no change above")),
     (("noise", "floor", "real", "reliab", "trust", "sure", "signific", "above", "within"), ("largest", "noise floor")),
-    (("volume", "ml", "much", "region", "area"), ("volume", "no region")),
+    (("volume", "ml", "much", "region", "area"), ("volume", "no region", "no change above")),
     (("quality", "scan", "good", "bad", "warn", "fail", "pass", "smooth", "hole"), ("scan quality", "both scans",
                                                                                      "first scan", "second scan")),
     (("align", "line", "lined", "residual", "pose"), ("alignment", "the two scans could not")),
@@ -50,6 +57,10 @@ def ask_facts(section):
     ch = section["change"]
     if ch and volume_line(ch.get("regions")):
         lines.append(volume_line(ch.get("regions")))
+        # without this line "Did the nose change?" got "The report does not say" from the real model
+        # one line per region: in a single list the 3B model still missed the nose
+        lines += [f"no change above the noise floor in the {r['region']}" for r in ch["regions"]
+                  if r["outward_ml"] == 0 and r["inward_ml"] == 0]
     lines += [f"{c['scan']} {c['name']} check: {c['verdict']}, {c['reason']}" for c in section["quality"]["checks"]
               if c["verdict"] != "pass"]
     if section.get("alignment"):
@@ -105,7 +116,8 @@ def answer(section, question, use_llm=False, generate=None):
               + "\n".join(f"- {line}" for line in lines)
               + f"\nQuestion: {question}\nRules: at most {config.REPORT['max_paragraph_sentences']} sentences. Use only "
                 "the numbers in the facts, exactly as written. If the facts do not answer the question, say that the "
-                "report does not say. Describe only: never give a diagnosis, a cause or advice. Plain text.")
+                "report does not say. Never say that a change is real or true: say only whether it is above or within "
+                "the noise floor. Describe only: never give a diagnosis, a cause or advice. Plain text.")
     generate = generate or _ollama_generate
     notes = []
     for model in (config.REPORT["llm_model"], config.REPORT["llm_fallback_model"]):     # local models only
@@ -115,6 +127,10 @@ def answer(section, question, use_llm=False, generate=None):
             notes.append(f"The local language model ({model}) was not available ({type(e).__name__}).")
             continue
         ok, why = validate_text(text, lines, _verdicts(section))
+        if ok and REAL_CLAIM.search(text):
+            ok, why = False, "it called a change real, and the report can only say whether it is above the noise floor"
+        elif ok and FLOOR_MARGIN.search(text):
+            ok, why = False, "it gave a distance above the noise floor, which the report never computes"
         if ok:
             return {"text": text.strip(), "source": f"local LLM ({model}), numbers checked", "note": None}
         notes.append(f"The local language model's answer was discarded because {why}.")

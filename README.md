@@ -914,9 +914,22 @@ alignment residual and whether it is simulated), in three layers:
 The hidden change of a simulated session is not among the facts, so a question cannot give away "Reveal the
 hidden truth". About 2.6 s per answer without a model (starting the helper program); command line:
 `python -m src.ai.ask results\<first>\summary.json "Where did it change most?" [--llm]`.
+First real run with `qwen2.5:3b` (folder-demo, January -> March): all answers passed the number check, and two
+of them were still wrong in a way no number check sees, so two checks were added. (1) "The change on the cheek
+**is real**, as ... 1.6 mm is above the noise floor": above the floor is not "real" (an expression or pose looks
+the same, and that scan is simulated), so the prompt forbids it and an affirmative "is/are real/true/genuine" now
+discards the answer. (2) "above the noise floor **by 2.5 mm**", where 2.5 mm is the change itself: the report
+never computes a margin, so "noise floor by <number>" discards it too. And "Did the nose change?" got "The report
+does not say" until every unchanged region became its own fact line ("no change above the noise floor in the
+nose"). After that: "The nose did not change above the noise floor."; "The change on the cheek is above the noise
+floor."; "How old is this person?" and "Did the chin get bigger?" -> "The report does not say." (the second is
+over-cautious: the chin's line is there). The first question takes about a minute (the model is loaded from disk),
+later ones about 7 s; `llm_timeout_s` is 60 s, so a very slow first load falls back to the report's sentences.
+
 Limits: the keyword layer matches words, it does not understand the question, so an unusual wording gets the
-help text or more lines than needed. The local model was only tested with a fake model, never run for real here
-(it uses the GPU).
+help text or more lines than needed. The checks on the model catch wrong numbers and three kinds of wrong claim
+(above/within, "real", a margin above the floor); a wrong place or a wrong order still passes, so the source line
+under every answer says which layer answered.
 
 Batch check of the whole chain (27 sessions: 3 heads, `head_mm`, `female_head`, `hutubs_pp10`, times 3 sessions
 per scanner, floor measured per session; no alignment failed). "At the right place" = the finding names the
