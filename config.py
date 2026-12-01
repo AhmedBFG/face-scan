@@ -336,6 +336,10 @@ REPORT = {
     "llm_model": "qwen2.5:3b",              # 4 GB VRAM: stay at ~3B parameters
     "llm_fallback_model": "qwen2.5:1.5b",
     "max_paragraph_sentences": 3,
+    # Ask the report (src/ai/ask.py): "What is wrong with this scan?" needs one sentence per problem (three warnings
+    # plus a summary is already 4). The length is not what keeps answers honest: the number and claim checks are (the
+    # real 6-sentence answer that led to this also called two warned checks "within the warn threshold").
+    "ask_max_sentences": 5,
     "require_numbers_match": True,          # reject LLM text with numbers not in the results
     "llm_timeout_s": 60,
     # LLM text containing any of these (as part of a word) is discarded: the report describes, it

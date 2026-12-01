@@ -22,20 +22,24 @@ from pathlib import Path
 
 import config
 from src.ai.numbers import change_decimals, volume_line
-from src.ai.report import _ollama_generate, facts, validate_text, verdicts_of
+from src.ai.report import _ollama_generate, claim_problem, facts, validate_text, verdicts_of
 
 REFUSAL = ("This prototype only describes how the surface changed in shape. It cannot say what caused a change, "
            "whether it matters for health, or what to do about it: ask a doctor about that.")
-# Found in the first real run: "The change on the cheek is real, as ... is above the noise floor", every number right.
-# Above the floor is not "real": an expression or pose looks the same (and that scan was simulated). Only the
-# affirmative form is caught, so "not a real change" from the facts is still allowed.
-REAL_CLAIM = re.compile(r"\b(is|are|was|were|looks|seems)\s+(really\s+|truly\s+|a\s+)?(real|true|genuine)\b", re.I)
-# Second real run: "above the noise floor by 2.5 mm", where 2.5 mm is the change itself. The report never computes
-# how far a change is above the floor, so any "floor by <number>" is a made-up relation with a real number.
-FLOOR_MARGIN = re.compile(r"floor by\s+\d|\d+(\.\d+)?\s*mm\s+(above|over|below|under)\s+the\s+(noise\s+)?floor", re.I)
-# Third real run: "The noise floor is 0.4 mm, and no change is above this value." with both changes above it. The
-# only number is the floor, so the number and above/within checks see nothing wrong.
-NO_CHANGE_ABOVE = re.compile(r"\b(no|none of the)\s+(\w+\s+)?changes?\b[^.]*\b(above|exceed)", re.I)
+# The false claims "is real", "floor by N" and "no change above" are checked in report.claim_problem (shared with the
+# PDF paragraph). Ask also sees the quality checks, which brought a fourth: "what is wrong with this scan?" (alignment
+# 1.19 mm against a 1 mm warn limit, holes 0.51% against 0.2%) got "1.19 mm, within the warn threshold", every number
+# right. When any check warned or failed, "within/below/under ... threshold/limit/range/level" is discarded. Blunt:
+# it cannot tell which check a sentence is about, so a true sentence about a passed check is discarded too (only the
+# fallback answer is lost). A real answer said "within the acceptable range for the warn threshold": up to 3 words
+# may stand between.
+WITHIN_LIMIT = re.compile(r"\b(within|below|under|inside)\s+(\w+\s+){0,3}?(threshold|limit|range|level)", re.I)
+# Reference numbers in check reasons that are not measurements of THIS scan: limits ("warn above 1 mm"), the
+# noise-kind check's typical values ("0.3 for independent noise, 0.7 for smooth") and a failed alignment's limits
+# ("limits 2.5 mm / 0.8"). Removed from the numbers the answer may use.
+LIMIT_TEXT = re.compile(r"\b(warn|fail)\w*\s+(above|below)\s+\d+(\.\d+)?"
+                        r"|\d+(\.\d+)?\s+for\s+(independent|smooth)"
+                        r"|\blimits\s+\d+(\.\d+)?\s*mm\s*/\s*\d+(\.\d+)?", re.I)
 # "normal" is refused only when the question is not about the measurement itself ("Is the noise floor normal?")
 MEASUREMENT_WORDS = ("noise", "floor", "volume", "quality", "align", "residual", "scanner")
 HELP = ("I can answer from this report about where and how much the surface changed, the noise floor, the volume "
@@ -75,8 +79,8 @@ def ask_facts(section):
 
 
 def check_lines(section):
-    """The quality checks that did not pass, with their reasons. Their reasons hold LIMIT values ("warn above 1 mm,
-    fail above 2.5 mm"), so they are given to the model but are not numbers its answer may use (answer())."""
+    """The quality checks that did not pass, with their reasons. Their reasons also hold LIMIT values ("warn above
+    1 mm, fail above 2.5 mm"): the model reads them, but its answer may only use the measured values (answer())."""
     return [f"{c['scan']} {c['name']} check: {c['verdict']}, {c['reason']}" for c in section["quality"]["checks"]
             if c["verdict"] != "pass"]
 
@@ -135,7 +139,7 @@ def answer(section, question, use_llm=False, generate=None):
         return fallback
     prompt = ("Answer one question about a comparison of two 3D face scans, using only these facts.\nFacts:\n"
               + "\n".join(f"- {line}" for line in lines)
-              + f"\nQuestion: {question}\nRules: at most {config.REPORT['max_paragraph_sentences']} sentences. Use only "
+              + f"\nQuestion: {question}\nRules: at most {config.REPORT['ask_max_sentences']} sentences. Use only "
                 "the numbers in the facts, exactly as written. If the facts do not answer the question, say that the "
                 "report does not say. Never say that a change is real or true: say only whether it is above or within "
                 "the noise floor. Describe only: never give a diagnosis, a cause or advice. Plain text.")
@@ -147,14 +151,14 @@ def answer(section, question, use_llm=False, generate=None):
         except Exception as e:      # no server, no model, timeout: the next model, then layer 1
             notes.append(f"The local language model ({model}) was not available ({type(e).__name__}).")
             continue
-        measured = [line for line in lines if line not in check_lines(section)]     # limits are not measurements
-        ok, why = validate_text(text, measured, _verdicts(section))
-        if ok and REAL_CLAIM.search(text):
-            ok, why = False, "it called a change real, and the report can only say whether it is above the noise floor"
-        elif ok and FLOOR_MARGIN.search(text):
-            ok, why = False, "it gave a distance above the noise floor, which the report never computes"
-        elif ok and _any_above(section) and NO_CHANGE_ABOVE.search(text):
-            ok, why = False, "it said no change is above the noise floor, but at least one is"
+        # a check's measured value (1.19 mm, 0.51%) may be used, its limits ("warn above 1 mm") may not
+        checks = check_lines(section)
+        measured = [line for line in lines if line not in checks] + [LIMIT_TEXT.sub("", line) for line in checks]
+        ok, why = validate_text(text, measured, _verdicts(section), config.REPORT["ask_max_sentences"])
+        if ok and claim_problem(text, _any_above(section)):
+            ok, why = False, claim_problem(text, _any_above(section))
+        elif ok and checks and WITHIN_LIMIT.search(text):
+            ok, why = False, "it called a value within a quality limit, but a quality check warned or failed"
         if ok:
             return {"text": text.strip(), "source": f"local LLM ({model}), numbers checked", "note": None}
         notes.append(f"The local language model's answer was discarded because {why}.")

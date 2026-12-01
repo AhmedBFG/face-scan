@@ -341,18 +341,40 @@ def false_claim(text, verdicts):
     return None
 
 
-def validate_text(text, fact_lines, verdicts=None):
+# False claims with correct numbers, each found in a real run of "ask the report" (src/ai/ask.py, README):
+# "the change on the cheek is real", "above the noise floor by 2.5 mm" (2.5 mm was the change itself), and "no change
+# is above this value" when one was. Above the floor is not "real": an expression or pose looks the same. Only the
+# affirmative "is real" is caught, so "not a real change" stays allowed.
+REAL_CLAIM = re.compile(r"\b(is|are|was|were|looks|seems)\s+(really\s+|truly\s+|a\s+)?(real|true|genuine)\b", re.I)
+FLOOR_MARGIN = re.compile(r"floor by\s+\d|\d+(\.\d+)?\s*mm\s+(above|over|below|under)\s+the\s+(noise\s+)?floor", re.I)
+NO_CHANGE_ABOVE = re.compile(r"\b(no|none of the)\s+(\w+\s+)?changes?\b[^.]*\b(above|exceed)", re.I)
+
+
+def claim_problem(text, any_above):
+    """Why `text` makes one of the false claims above, or None. `any_above`: at least one change is above the noise
+    floor (then "no change ... above" is false)."""
+    if REAL_CLAIM.search(text):
+        return "it called a change real, and the report can only say whether it is above the noise floor"
+    if FLOOR_MARGIN.search(text):
+        return "it gave a distance above the noise floor, which the report never computes"
+    if any_above and NO_CHANGE_ABOVE.search(text):
+        return "it said no change is above the noise floor, but at least one is"
+    return None
+
+
+def validate_text(text, fact_lines, verdicts=None, max_sentences=None):
     """(ok, reason). Text from the language model is acceptable only if it is not empty, has at most
-    config max_paragraph_sentences sentences, contains no diagnosis word, and every number in it is one
-    of the numbers in the facts. An invented or mis-copied number is the one mistake a report must never
-    make, so a single unknown number discards the whole text. With `verdicts` (verdicts_of) a wrong
+    `max_sentences` (default config max_paragraph_sentences) sentences, contains no diagnosis word, and every
+    number in it is one of the numbers in the facts. An invented or mis-copied number is the one mistake a report
+    must never make, so a single unknown number discards the whole text. With `verdicts` (verdicts_of) a wrong
     above/within-the-noise-floor claim discards it too (false_claim)."""
+    limit = config.REPORT["max_paragraph_sentences"] if max_sentences is None else max_sentences
     text = text.strip()
     if not text:
         return False, "it was empty"
     n = len(re.findall(r"[.!?](?:\s|$)", text))
-    if n > config.REPORT["max_paragraph_sentences"]:
-        return False, f"it had {n} sentences, more than the {config.REPORT['max_paragraph_sentences']} allowed"
+    if n > limit:
+        return False, f"it had {n} sentences, more than the {limit} allowed"
     for word in config.REPORT["banned_words"]:
         if word in text.lower():
             return False, f"it used the word '{word}', and the report must not diagnose or explain causes"
@@ -435,6 +457,9 @@ def llm_paragraph(template, fact_lines, about, use_llm=None, generate=None, verd
             notes.append(f"The {label} ({model}) was not available ({type(e).__name__}: {e}).")
             continue
         ok, why = validate_text(text, fact_lines, verdicts)
+        if ok:                      # the claim checks found in Ask's real runs guard the PDF paragraph too
+            wrong = claim_problem(text, "above" in (verdicts or {}).values())
+            ok, why = wrong is None, wrong
         if ok:
             return {"text": text.strip(), "source": f"{'Gemini API' if remote else 'local LLM'} ({model}), numbers checked",
                     "note": None}

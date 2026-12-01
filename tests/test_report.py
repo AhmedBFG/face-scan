@@ -105,6 +105,12 @@ def test_good_llm_text_is_used():
     assert len(calls) == 1 and "2.9" in calls[0][1]                  # the prompt carried the numbers
 
 
+def test_the_pdf_paragraph_gets_the_claim_checks_found_by_ask():
+    a = analysis()
+    real = interpretation(a, use_llm=True, generate=lambda m, p: "The 2.9 mm change near the right cheek is real.")
+    assert real["source"] == "template" and "called a change real" in real["note"]
+
+
 def test_llm_text_with_a_wrong_number_is_discarded():
     r = interpretation(analysis(), use_llm=True, generate=lambda model, prompt: "A change of 4.2 mm was found.")
     assert r["source"] == "template" and "4.2" not in r["text"]

@@ -65,6 +65,26 @@ def test_only_the_local_model_answers_and_its_numbers_are_checked():
                                         "unit": "mm", "reason": "residual 1.2 mm (warn above 1 mm, fail above 2.5 mm)"})
     limit = ask.answer(warned, "Where?", use_llm=True, generate=lambda m, p: "The largest change is 2.5 mm.")
     assert limit["source"] == "the report's own sentences" and "2.5" in limit["note"]
+    # one sentence per problem: 4 sentences pass for a question (the interpretation keeps its 3), 6 do not
+    four = "The scan quality is pass. One. Two. The largest outward change is 2.9 mm."
+    assert "numbers checked" in ask.answer(analysis(), "What is wrong?", use_llm=True, generate=lambda m, p: four)["source"]
+    # fourth real run: right numbers, but a warned check called "within the warn threshold"
+    wrong = "The alignment residual is 1.2 mm, within the warn threshold."
+    assert "within a quality limit" in ask.answer(warned, "What is wrong?", use_llm=True, generate=lambda m, p: wrong)["note"]
+    assert "numbers checked" in ask.answer(analysis(), "Is it fine?", use_llm=True, generate=lambda m, p:
+                                           "The scan quality is pass, within every limit.")["source"]   # true when all pass
+    for said in ("The residual of 1.2 mm is within acceptable limits.",
+                 "It is within the acceptable range for the warn threshold."):          # the real run's wording
+        assert "within a quality limit" in ask.answer(warned, "Ok?", use_llm=True, generate=lambda m, p: said)["note"]
+    # a reference value in a check's reason is not a measurement of this scan
+    smooth = analysis()
+    smooth["quality"]["checks"].append({"scan": "both scans", "name": "noise kind", "verdict": "warn", "value": 0.58,
+                                        "unit": "", "reason": "looks SMOOTH (smoothness 0.58: about 0.3 for independent "
+                                                              "noise, 0.7 for smooth)"})
+    ref = ask.answer(smooth, "Smooth?", use_llm=True, generate=lambda m, p: "The smoothness is 0.7.")
+    assert "0.7" in ref["note"]
+    six = "A. B. C. D. E. F."
+    assert "6 sentences" in ask.answer(analysis(), "What is wrong?", use_llm=True, generate=lambda m, p: six)["note"]
     offline = ask.answer(analysis(), "Where did it change most?", use_llm=True, generate=lambda m, p: 1 / 0)
     assert "not available" in offline["note"] and "2.9 mm" in offline["text"]
 
