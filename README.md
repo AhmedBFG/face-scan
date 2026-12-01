@@ -896,6 +896,28 @@ do (in a live demo the audience can guess first). "Full text" and the PDF name i
 scanners are not devices but rows of the noise sweep: *good* = 0.3 mm independent noise, *typical* = 0.3 mm
 smooth noise, *poor* = 0.6 mm smooth noise and a 20 mm-radius hole at the chin (`SIM_SESSION` in `config.py`).
 
+**Ask the report.** Under "What this says" a question can be typed about the result on screen ("Where did it
+change most?", "Is it above the noise?", "How much volume?"). `src/ai/ask.py` answers only from that comparison's
+computed facts (the interpretation's lines plus the region volumes, the quality checks that did not pass, the
+alignment residual and whether it is simulated), in three layers:
+
+1. A question about health, causes or what to do (`ask_refuse_words` in `config.REPORT`: doctor, dangerous,
+   normal, worry, cause, ...) gets a fixed reply that this prototype only describes shape. No model sees it.
+2. Without a language model: the report's own sentences that match the question's words. Always works; anything
+   else gets a short help text.
+3. With the language-model box ticked: the LOCAL model (Ollama) answers from the same facts, and its answer must
+   pass the interpretation's checks (every number one of the facts, no diagnosis word, no wrong above/within
+   claim), otherwise layer 2 answers and says why. **Never the Gemini API**, even though the interpretation may
+   use it: a typed question is free text and could hold a name, and only computed numbers may leave this
+   computer.
+
+The hidden change of a simulated session is not among the facts, so a question cannot give away "Reveal the
+hidden truth". About 2.6 s per answer without a model (starting the helper program); command line:
+`python -m src.ai.ask results\<first>\summary.json "Where did it change most?" [--llm]`.
+Limits: the keyword layer matches words, it does not understand the question, so an unusual wording gets the
+help text or more lines than needed. The local model was only tested with a fake model, never run for real here
+(it uses the GPU).
+
 Batch check of the whole chain (27 sessions: 3 heads, `head_mm`, `female_head`, `hutubs_pp10`, times 3 sessions
 per scanner, floor measured per session; no alignment failed). "At the right place" = the finding names the
 cheek that really carries the change:

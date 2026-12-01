@@ -98,6 +98,23 @@ def session_args(source, preset):
     return ["-m", "src.synthetic.scan_session"] + ([source] if source else []) + ["--preset", preset]
 
 
+ASK_HINT = ("Ask about this result, e.g. \"Where did it change most?\" or \"Is it above the noise?\". Answered from "
+            "this report's numbers only; a typed question never leaves this computer.")
+
+
+def ask_args(summary, question, use_llm):
+    """Arguments after `python` for src.ai.ask. With use_llm it may use the LOCAL model, never an online one."""
+    return ["-m", "src.ai.ask", str(summary), question] + (["--llm"] if use_llm else [])
+
+
+def parse_answer(stdout):
+    """The {text, source, note} that src.ai.ask printed on its 'ANSWER {...}' line, or None."""
+    for line in reversed(stdout.splitlines()):
+        if line.startswith("ANSWER "):
+            return json.loads(line[len("ANSWER "):])
+    return None
+
+
 def parse_session(stdout):
     """The session dict that scan_session printed on its 'SESSION {...}' line, or None if there is none."""
     for line in reversed(stdout.splitlines()):
@@ -374,6 +391,21 @@ class App(tk.Tk):
         self.compare_img.grid(row=0, column=0, sticky="nsew")
         self.compare_text = self._text_box(res)
         self.dashboard = Dashboard(res, right)              # its "What this says" box goes under the heatmap
+        # "Ask the report" (src/ai/ask.py), inside the "What this says" box
+        says = self.dashboard.says
+        row = ttk.Frame(says)
+        row.pack(fill="x", padx=px(10), pady=(px(2), px(4)))
+        self.question = tk.StringVar()
+        entry = ttk.Entry(row, textvariable=self.question)
+        entry.pack(side="left", fill="x", expand=True)
+        entry.bind("<Return>", lambda e: self.ask_report())
+        self.ask_btn = ttk.Button(row, text="Ask", command=self.ask_report)
+        self.ask_btn.pack(side="left", padx=(px(8), 0))
+        self.busy_buttons.append(self.ask_btn)
+        self.answer = ttk.Label(says, text=ASK_HINT, style="Muted.TLabel", justify="left", width=1)
+        self.answer.pack(fill="x", padx=px(10), pady=(0, px(8)))
+        says.bind("<Configure>", lambda e: self.answer.configure(wraplength=max(e.width - 28, 40)), add="+")
+        self._asked_about = None
         self._show_message(EMPTY)
 
     def _build_history(self, px):
@@ -439,6 +471,10 @@ class App(tk.Tk):
         self.compare_text.grid(row=0, column=0, sticky="nsew")
 
     def _show_dashboard(self, section):
+        if section is not self._asked_about:               # a new result: the old answer was about another one
+            self._asked_about = section
+            self.question.set("")
+            self.answer.configure(text=ASK_HINT, style="Muted.TLabel")
         self.dashboard.show(dashboard(section))
         self.compare_text.grid_remove()
         self.dashboard.grid(row=0, column=0, sticky="nsew")
@@ -604,6 +640,24 @@ class App(tk.Tk):
         self._summary = summary_file(first)
         self._start(compare_args(first, second, self.use_llm.get(), "", ""),
                     "Step 3 of 3: comparing the two scans (about a minute)...", self._compare_done)
+
+    def ask_report(self):
+        """Answer a typed question about the result on screen from its summary.json (src.ai.ask, a few seconds)."""
+        question = self.question.get().strip()
+        if not question or self._section is None or self._summary is None:
+            return
+        self._start(ask_args(self._summary, question, self.use_llm.get()), "Answering from the report's numbers...",
+                    self._ask_done)
+
+    def _ask_done(self, res):
+        code, out, err = res
+        self._set_busy(False)
+        a = parse_answer(out) if code == 0 else None
+        if a is None:
+            self.answer.configure(text="No answer: " + tail(err or out, 3), style="Warn.TLabel")
+            return
+        self.answer.configure(text=f"{a['text']}\n(source: {a['source']}" + (f". {a['note']}" if a["note"] else "") + ")",
+                              style="TLabel")
 
     def open_pdf(self):
         if self.pdf and hasattr(os, "startfile"):

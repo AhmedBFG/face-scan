@@ -345,6 +345,10 @@ REPORT = {
     # A change is described as "near <site>" if it is within this distance of one of the named face
     # sites (cheeks, chin, top of head); 40 mm = two test-bump radii.
     "site_reach_mm": 40.0,
+    # "Ask the report" (src/ai/ask.py): a question starting with any of these words is about health, causes or
+    # advice and gets a fixed reply instead of an answer. Word beginnings: "worr" catches worry and worried.
+    "ask_refuse_words": ("doctor", "dangerous", "harm", "health", "sick", "illness", "disease", "worr", "cause",
+                         "treat", "medic", "normal", "cancer", "tumo", "should i", "what to do", "diagnos"),
     "disclaimer": (
         "This report is produced by a student visualization prototype. "
         "It is not a medical device and must not be used for diagnosis."

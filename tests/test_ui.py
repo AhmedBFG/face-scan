@@ -9,9 +9,9 @@ from pathlib import Path
 
 from PIL import Image
 
-from src.ui.app import (App, compare_args, dashboard, folder_args, format_floor, format_report, history_args, mesh_choices,
-                        parse_session, project_path, session_args, session_scans_text, summary_file, tail,
-                        truth_line, validation_args)
+from src.ui.app import (ASK_HINT, App, ask_args, compare_args, dashboard, folder_args, format_floor, format_report,
+                        history_args, mesh_choices, parse_answer, parse_session, project_path, session_args,
+                        session_scans_text, summary_file, tail, truth_line, validation_args)
 
 SECTION = {
     "simulated": True, "interpretation": "The largest outward change is 2.4 mm.", "interpretation_source": "template",
@@ -41,6 +41,13 @@ def test_folder_args():
 def test_consent_is_passed_only_with_a_person():
     assert compare_args("a.ply", "b.ply", False, "anna", "", consent=True)[-1] == "--consent"
     assert "--consent" not in compare_args("a.ply", "b.ply", False, "", "", consent=True)
+
+
+def test_ask_args_and_the_answer_line():
+    assert ask_args("r/summary.json", "Where?", False) == ["-m", "src.ai.ask", "r/summary.json", "Where?"]
+    assert ask_args("s", "q", True)[-1] == "--llm"
+    out = 'W0000 noise\nANSWER {"text": "Largest outward change: 2.9 mm.", "source": "the report\'s own sentences", "note": null}\n'
+    assert parse_answer(out)["text"] == "Largest outward change: 2.9 mm." and parse_answer("nothing") is None
 
 
 def test_history_args():
@@ -166,7 +173,11 @@ def test_window_builds_and_runs_its_buttons_without_crashing(tmp_path):
         app.update()
         assert len(app.dashboard.table.get_children()) == 1 and app.dashboard.headline.cget("text") == "Compare with care"
         assert not app.dashboard.reveal.winfo_ismapped()                       # nothing hidden in a normal report
+        app.question.set("Where?")
+        app._ask_done((0, 'ANSWER {"text": "Largest outward change: 2.4 mm.", "source": "x", "note": null}', ""))
+        assert app.answer.cget("text").startswith("Largest outward change: 2.4 mm.")
         app._show_dashboard({**SECTION, "session": SESSION})                    # a session hides its change ...
+        assert app.answer.cget("text") == ASK_HINT and app.question.get() == ""  # a new result: the answer is reset
         app.update()
         assert app.dashboard.reveal.winfo_ismapped() and not app.dashboard.simulated.winfo_ismapped()
         app.dashboard.reveal_truth()                                            # ... until the button is pressed
