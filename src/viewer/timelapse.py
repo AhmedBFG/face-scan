@@ -113,6 +113,8 @@ def render(points, frames, name, gif, png):
     # only the head was measured (NaN elsewhere): draw the points measured in any visit, so the face fills the frame;
     # a point missing in one visit (a hole in that scan) is drawn gray there
     measured = np.flatnonzero(np.any([np.isfinite(v) for _, v in frames], axis=0))
+    if not len(measured):
+        raise HistoryError(f"nothing to draw for {name}: no visit has a measured point on the first scan")
     idx = measured[_sample(np.asarray(points)[measured])]
     pts, frames = np.asarray(points)[idx], [(e, np.asarray(v)[idx]) for e, v in frames]
     images = [_frame(pts, v, e, i, frames, name) for i, (e, v) in enumerate(frames)]

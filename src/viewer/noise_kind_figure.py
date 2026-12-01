@@ -38,7 +38,11 @@ def sessions(model):
             continue
         truth = json.loads(side.read_text())
         ref, later = load_target(a)[0], load_target(b)[0]
-        later.transform(icp_align(later, ref).transform)
+        try:
+            later.transform(icp_align(later, ref).transform)
+        except ValueError as e:     # one pair that does not line up must not stop the test or the saving of the network
+            print(f"  skipped {a.stem}: {e}")
+            continue
         f = nk.features(Harness(later), signed_distance(later, ref).signed_mm)
         rows.append({"name": a.stem.removesuffix("_A"), "truth": truth["noise_kind"], "noise_mm": truth["noise_mm"],
                      "smoothness": round(f[0], 3), "rule": nk.rule_label(f), "learned": model.predict([f])[0]})

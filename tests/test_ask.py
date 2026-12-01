@@ -17,6 +17,8 @@ def test_keyword_answers_come_from_the_report():
     assert "Largest" not in ask.answer(a, "How much volume?")["text"]          # the specific topic, not every change
     assert "noise floor: 0.6 mm" in ask.answer(a, "Is the change real?")["text"].lower()
     assert "No change above the noise floor in the chin." in ask.answer(a, "Did the chin change?")["text"]   # unchanged too
+    assert "No change above" not in ask.answer(a, "Where did it change most?")["text"]  # only when the region is named
+    assert not ask.refused("Is the noise floor normal for this scanner?") and ask.refused("Is this swelling normal?")
     other = ask.answer(a, "What colour is the sky?")
     assert other["text"] == ask.HELP and other["source"].startswith("fixed text")
 
@@ -48,6 +50,21 @@ def test_only_the_local_model_answers_and_its_numbers_are_checked():
     margin = ask.answer(analysis(), "Where?", use_llm=True,
                         generate=lambda m, p: "It changed most near the right cheek, above the noise floor by 2.9 mm.")
     assert "never computes" in margin["note"]
+    # third real run: only the floor's number, and a false "no change above it" (2.9 mm is above it)
+    none_above = ask.answer(analysis(), "Is the floor normal?", use_llm=True,
+                            generate=lambda m, p: "The noise floor is 0.6 mm, and no change is above this value.")
+    assert "at least one is" in none_above["note"]
+    quiet = analysis(floor=5.0)                                        # nothing above a 5 mm floor: then it is true
+    assert "numbers checked" in ask.answer(quiet, "Anything above?", use_llm=True, generate=lambda m, p:
+                                           "The noise floor is 5.0 mm, and no change is above it.")["source"]
+    for wording in ("It is 2.9 mm above the floor.", "The change sits above the floor by 2.9 mm."):
+        assert "never computes" in ask.answer(analysis(), "Where?", use_llm=True, generate=lambda m, p: wording)["note"]
+    # a LIMIT from a check's reason is not a measurement: the review's case (alignment warn, model says 2.5 mm)
+    warned = analysis()
+    warned["quality"]["checks"].append({"scan": "both scans", "name": "alignment", "verdict": "warn", "value": 1.2,
+                                        "unit": "mm", "reason": "residual 1.2 mm (warn above 1 mm, fail above 2.5 mm)"})
+    limit = ask.answer(warned, "Where?", use_llm=True, generate=lambda m, p: "The largest change is 2.5 mm.")
+    assert limit["source"] == "the report's own sentences" and "2.5" in limit["note"]
     offline = ask.answer(analysis(), "Where did it change most?", use_llm=True, generate=lambda m, p: 1 / 0)
     assert "not available" in offline["note"] and "2.9 mm" in offline["text"]
 

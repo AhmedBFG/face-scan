@@ -289,6 +289,8 @@ class App(tk.Tk):
         self.busy_buttons = []              # disabled while a job runs
         self.pdf = None
         self._section = None                # the last successful report, for the "Full text" switch
+        self._section_file = None           # the summary.json it came from (Ask reads it; _summary is reused by jobs)
+        self._viewer = None                 # the 3D viewer process: the local LLM must not run next to it
         self._busy_since, self._tick_id = None, None
         self.first, self.second = tk.StringVar(), tk.StringVar()
         self.subject, self.date = tk.StringVar(), tk.StringVar()
@@ -565,7 +567,7 @@ class App(tk.Tk):
             self.compare_img.set(None)
             return
         section = json.loads(self._summary.read_text())["report"]
-        self.pdf, self._section = section["pdf"], section
+        self.pdf, self._section, self._section_file = section["pdf"], section, self._summary
         self.pdf_btn.configure(state="normal")
         if self.full_text.get():
             self._show_message(format_report(section))
@@ -644,9 +646,14 @@ class App(tk.Tk):
     def ask_report(self):
         """Answer a typed question about the result on screen from its summary.json (src.ai.ask, a few seconds)."""
         question = self.question.get().strip()
-        if not question or self._section is None or self._summary is None:
+        # busy: Enter in the box must not start a second job next to a running one (the button is disabled, Enter not)
+        if not question or self._section is None or self._section_file is None or self._busy_since is not None:
             return
-        self._start(ask_args(self._summary, question, self.use_llm.get()), "Answering from the report's numbers...",
+        use_llm = self.use_llm.get()
+        if use_llm and self._viewer is not None and self._viewer.poll() is None:
+            use_llm = False                        # CLAUDE.md: never the local LLM next to the viewer (4 GB of video memory)
+            self.status.configure(text="The 3D viewer is open: answered without the language model.")
+        self._start(ask_args(self._section_file, question, use_llm), "Answering from the report's numbers...",
                     self._ask_done)
 
     def _ask_done(self, res):
@@ -671,7 +678,7 @@ class App(tk.Tk):
         log = config.ROOT / "logs" / "viewer.log"
         log.parent.mkdir(exist_ok=True)
         with open(log, "w", encoding="utf-8") as fh:
-            proc = subprocess.Popen([sys.executable, *args], cwd=config.ROOT, stdout=fh, stderr=fh)
+            proc = self._viewer = subprocess.Popen([sys.executable, *args], cwd=config.ROOT, stdout=fh, stderr=fh)
         self.status.configure(text="Starting the 3D viewer...")
         self.after(4000, lambda: self._viewer_check(proc, log))
 

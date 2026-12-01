@@ -32,16 +32,21 @@ REFUSAL = ("This prototype only describes how the surface changed in shape. It c
 REAL_CLAIM = re.compile(r"\b(is|are|was|were|looks|seems)\s+(really\s+|truly\s+|a\s+)?(real|true|genuine)\b", re.I)
 # Second real run: "above the noise floor by 2.5 mm", where 2.5 mm is the change itself. The report never computes
 # how far a change is above the floor, so any "floor by <number>" is a made-up relation with a real number.
-FLOOR_MARGIN = re.compile(r"noise floor by\s+\d", re.I)
+FLOOR_MARGIN = re.compile(r"floor by\s+\d|\d+(\.\d+)?\s*mm\s+(above|over|below|under)\s+the\s+(noise\s+)?floor", re.I)
+# Third real run: "The noise floor is 0.4 mm, and no change is above this value." with both changes above it. The
+# only number is the floor, so the number and above/within checks see nothing wrong.
+NO_CHANGE_ABOVE = re.compile(r"\b(no|none of the)\s+(\w+\s+)?changes?\b[^.]*\b(above|exceed)", re.I)
+# "normal" is refused only when the question is not about the measurement itself ("Is the noise floor normal?")
+MEASUREMENT_WORDS = ("noise", "floor", "volume", "quality", "align", "residual", "scanner")
 HELP = ("I can answer from this report about where and how much the surface changed, the noise floor, the volume "
         "per region and the scan quality.")
 
 # question words (matched as word beginnings: "swell" matches "swelling") -> the start of the fact lines that answer
 TOPICS = (
     (("where", "most", "large", "big", "outward", "inward", "swell", "dent", "grew", "moved", "cheek",
-      "chin", "nose"), ("largest", "no change above")),
+      "chin", "nose"), ("largest",)),
     (("noise", "floor", "real", "reliab", "trust", "sure", "signific", "above", "within"), ("largest", "noise floor")),
-    (("volume", "ml", "much", "region", "area"), ("volume", "no region", "no change above")),
+    (("volume", "ml", "much", "region", "area"), ("volume", "no region")),
     (("quality", "scan", "good", "bad", "warn", "fail", "pass", "smooth", "hole"), ("scan quality", "both scans",
                                                                                      "first scan", "second scan")),
     (("align", "line", "lined", "residual", "pose"), ("alignment", "the two scans could not")),
@@ -61,13 +66,24 @@ def ask_facts(section):
         # one line per region: in a single list the 3B model still missed the nose
         lines += [f"no change above the noise floor in the {r['region']}" for r in ch["regions"]
                   if r["outward_ml"] == 0 and r["inward_ml"] == 0]
-    lines += [f"{c['scan']} {c['name']} check: {c['verdict']}, {c['reason']}" for c in section["quality"]["checks"]
-              if c["verdict"] != "pass"]
+    lines += check_lines(section)
     if section.get("alignment"):
         lines.append(f"alignment residual on the stable regions: {section['alignment']['rmse_mm']:.2f} mm")
     if section.get("simulated"):
         lines.append("the second scan is simulated: it shows the method, not a real change")
     return lines
+
+
+def check_lines(section):
+    """The quality checks that did not pass, with their reasons. Their reasons hold LIMIT values ("warn above 1 mm,
+    fail above 2.5 mm"), so they are given to the model but are not numbers its answer may use (answer())."""
+    return [f"{c['scan']} {c['name']} check: {c['verdict']}, {c['reason']}" for c in section["quality"]["checks"]
+            if c["verdict"] != "pass"]
+
+
+def _any_above(section):
+    ch = section["change"]
+    return bool(ch) and any(ch[k]["above_floor"] for k in ("outward", "inward"))
 
 
 def _verdicts(section):
@@ -82,8 +98,11 @@ def _has(text, words):
 
 
 def refused(question):
-    """True for a question about health, causes or advice (config.REPORT ask_refuse_words, as word beginnings)."""
-    return _has(question.lower(), config.REPORT["ask_refuse_words"])
+    """True for a question about health, causes or advice (config.REPORT ask_refuse_words, as word beginnings).
+    "normal" alone is ambiguous: refused, unless the question is about the measurement (MEASUREMENT_WORDS)."""
+    q = question.lower()
+    words = [w for w in config.REPORT["ask_refuse_words"] if w != "normal"]
+    return _has(q, words) or (_has(q, ("normal",)) and not _has(q, MEASUREMENT_WORDS))
 
 
 def keyword_answer(question, lines):
@@ -93,6 +112,8 @@ def keyword_answer(question, lines):
     if not starts and _has(q, ("chang",)):           # "change" alone, nothing more specific: the largest changes
         starts = ["largest"]
     picked = [line for line in lines if line.lower().startswith(tuple(starts))] if starts else []
+    # an unchanged region only when the question names it ("Did the nose change?"), not in every answer
+    picked += [line for line in lines if line.startswith("no change above") and line.rsplit("the ", 1)[-1] in q]
     if not picked:
         return None
     return " ".join(line[0].upper() + line[1:] + ("" if line.endswith(".") else ".") for line in picked)
@@ -126,11 +147,14 @@ def answer(section, question, use_llm=False, generate=None):
         except Exception as e:      # no server, no model, timeout: the next model, then layer 1
             notes.append(f"The local language model ({model}) was not available ({type(e).__name__}).")
             continue
-        ok, why = validate_text(text, lines, _verdicts(section))
+        measured = [line for line in lines if line not in check_lines(section)]     # limits are not measurements
+        ok, why = validate_text(text, measured, _verdicts(section))
         if ok and REAL_CLAIM.search(text):
             ok, why = False, "it called a change real, and the report can only say whether it is above the noise floor"
         elif ok and FLOOR_MARGIN.search(text):
             ok, why = False, "it gave a distance above the noise floor, which the report never computes"
+        elif ok and _any_above(section) and NO_CHANGE_ABOVE.search(text):
+            ok, why = False, "it said no change is above the noise floor, but at least one is"
         if ok:
             return {"text": text.strip(), "source": f"local LLM ({model}), numbers checked", "note": None}
         notes.append(f"The local language model's answer was discarded because {why}.")

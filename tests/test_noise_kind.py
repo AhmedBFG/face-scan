@@ -48,3 +48,6 @@ def test_smooth_noise_reads_smoother_and_the_rule_is_used_without_a_network(monk
     d = h.scan([], rng)[0]                                             # still smooth 0.6 mm
     seen = nk.detect(h, d)
     assert seen["kind"] == "smooth" and seen["by"].startswith("hand rule")
+    (tmp_path / "missing.pt").write_text("not a model")               # a broken file: the rule, not a crash
+    broken = nk.detect(h, d)
+    assert broken["kind"] == "smooth" and "could not be used" in broken["by"]

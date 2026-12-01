@@ -174,6 +174,11 @@ def test_window_builds_and_runs_its_buttons_without_crashing(tmp_path):
         assert len(app.dashboard.table.get_children()) == 1 and app.dashboard.headline.cget("text") == "Compare with care"
         assert not app.dashboard.reveal.winfo_ismapped()                       # nothing hidden in a normal report
         app.question.set("Where?")
+        app._section, app._section_file = SECTION, tmp_path / "summary.json"     # a result is shown ...
+        app._set_busy(True, "a running job")                                    # ... and a job is running
+        app.ask_report()                                  # Enter during a job: nothing starts, the job stays busy
+        assert app.results.empty() and str(app.ask_btn["state"]) == "disabled"
+        app._set_busy(False)
         app._ask_done((0, 'ANSWER {"text": "Largest outward change: 2.4 mm.", "source": "x", "note": null}', ""))
         assert app.answer.cget("text").startswith("Largest outward change: 2.4 mm.")
         app._show_dashboard({**SECTION, "session": SESSION})                    # a session hides its change ...

@@ -53,10 +53,12 @@ def detect(harness, d):
     config.NOISE_KIND model exists (it was better in both tests, README), else the hand rule's."""
     f = features(harness, d)
     path = config.NOISE_KIND["model"]
+    kind, by = rule_label(f), "hand rule (no trained network in models/)"
     if path.exists():
-        kind, by = SmallClassifier.load(path).predict([f])[0], "small network"
-    else:
-        kind, by = rule_label(f), "hand rule (no trained network in models/)"
+        try:
+            kind, by = SmallClassifier.load(path).predict([f])[0], "small network"
+        except Exception as e:      # an old or broken file must not stop the whole comparison: the rule decides
+            by = f"hand rule (the saved network could not be used: {type(e).__name__}; run src.viewer.noise_kind_figure)"
     return {"kind": kind, "smoothness": round(f[0], 3), "by": by}
 
 
