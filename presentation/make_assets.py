@@ -299,31 +299,37 @@ def make_viewer_crop():
         print("viewer_raw.png missing: viewer picture skipped")
 
 
-def make_app_pictures():
-    """The app window, a report page and a history chart, all from simulated scans of a HUTUBS head.
+def _crop(src, box, out, fractions=False):
+    """Crop `src` to `box` (pixels, or shares of the size with fractions=True) into assets/`out`; say so if missing."""
+    if not Path(src).exists():
+        print(f"{Path(src).name} missing: {out} skipped")
+        return
+    im = Image.open(src).convert("RGB")
+    if fractions:
+        box = (int(box[0] * im.width), int(box[1] * im.height), int(box[2] * im.width), int(box[3] * im.height))
+    im.crop(box).save(A / out)
 
-    session_good.png: a screenshot of the desktop window after 'Simulated scan session' (made by hand once). Its last two
-    lines (status line with a file path, disclaimer) are cut off: the path shows the Windows user name.
-    report_raw.png: page 1 of reports/sim_hutubs_pp10_good_*.pdf rendered to an image by hand (Windows.Data.Pdf).
+
+def make_app_pictures():
+    """The app window, the demo results, a report page, a history chart and the how-sure maps, all from the two
+    simulated HUTUBS scan sessions of the talk (sim_hutubs_pp10_good_182313 and _poor_182328).
+
+    window_*.png: screenshots of the real window made by presentation/make_screens.py (1652 x 972 px). The status line
+    and the disclaimer under it are cut off.
+    report_raw.png: page 1 of the good session's PDF rendered to an image (Windows.Data.Pdf, 2188 px wide).
     history chart: results/hutubs_pp10_mm/m7_history.png from `python -m src.ai.history --demo --mesh <hutubs head>`;
-    only its left panel is used (the landmark panel on the right is too busy for a talk).
+    only its left panel is used (volume and landmark panels are too much for one slide).
+    how-sure maps: results/<session>_A/m5_confidence.png of `src.ai.report ... --confidence`; only the front view.
     """
-    window = A / "session_good.png"
-    if window.exists():
-        Image.open(window).convert("RGB").crop((0, 0, 1652, 892)).save(A / "app_window.png")
-    else:
-        print("session_good.png missing: app picture skipped")
-    raw = A / "report_raw.png"
-    if raw.exists():
-        Image.open(raw).convert("RGB").crop((162, 130, 1588, 1426)).save(A / "report_top.png")    # header, quality table
-    else:
-        print("report_raw.png missing: report picture skipped")
-    hist = ROOT / "results" / "hutubs_pp10_mm" / "m7_history.png"
-    if hist.exists():
-        im = Image.open(hist).convert("RGB")
-        im.crop((0, int(im.height * 0.15), int(im.width * 0.495), int(im.height * 0.93))).save(A / "history_left.png")    # panel only, no title
-    else:
-        print("m7_history.png missing: history picture skipped")
+    _crop(A / "window_good.png", (0, 0, 1652, 892), "app_window.png")
+    # the verdict, the three numbers and the revealed truth: 778 px wide like the pictures the slide was laid out for
+    _crop(A / "window_good_truth.png", (25, 318, 803, 660), "good_crop.png")
+    _crop(A / "window_poor_truth.png", (25, 318, 803, 704), "poor_crop.png")
+    _crop(A / "report_raw.png", (0.07, 0.0, 0.93, 0.462), "report_top.png", fractions=True)   # header to "Scan quality"
+    _crop(ROOT / "results" / "hutubs_pp10_mm" / "m7_history.png", (0, 0.15, 0.335, 0.93), "history_left.png", fractions=True)
+    for kind, session in (("good", "sim_hutubs_pp10_good_182313"), ("poor", "sim_hutubs_pp10_poor_182328")):
+        _crop(ROOT / "results" / f"{session}_A" / "m5_confidence.png", (0.385, 0.165, 0.615, 0.875),
+              f"sure_{kind}.png", fractions=True)
 
 
 if __name__ == "__main__":

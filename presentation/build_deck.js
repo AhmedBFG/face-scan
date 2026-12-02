@@ -1,4 +1,4 @@
-// Builds presentation/face_scan.pptx (16 slides, about 10 minutes, non-expert audience, dark navy/violet/pink look).
+// Builds presentation/face_scan.pptx (17 slides, about 12 minutes, non-expert audience, dark navy/violet/pink look).
 //   1. PYTHONPATH=. face3d\Scripts\python.exe presentation\make_assets.py     (backgrounds, icons, head pictures)
 //   2. cd presentation && node build_deck.js
 // Every number in a chart comes from the result files in ../results, so the deck follows the project;
@@ -328,12 +328,42 @@ move("fade", () => {
   card(s, "Message card", 8.5, 1.8, 4.1, 4.75);
   text(s, "3×", { x: 8.8, y: 1.95, w: 3.5, h: 1.0, fontSize: 60, bold: true, color: C.accent3, fontFace: "+mj-lt" });
   text(s, "higher noise floor when the noise is smooth: neighbouring points move together.", { x: 8.8, y: 3.05, w: 3.5, h: 1.4, fontSize: 18 });
-  text(s, "We do not know which kind a real scanner has. So we show both, and say so.", { x: 8.8, y: 4.6, w: 3.5, h: 1.8, fontSize: 18, bold: true, color: C.accent4 });
+  text(s, "We do not know which kind a real scanner has. A small network now spots the smooth kind and warns.", { x: 8.8, y: 4.6, w: 3.5, h: 1.8, fontSize: 18, bold: true, color: C.accent4 });
 }, { dur: 700 });
 credit(s, "Simulated noise on five heads. The noise floor is the biggest false change seen when nothing changed.");
-s.addNotes("About 1 minute, and the most important slide for honesty. The blue line is the gentle kind of noise from the last slide: with more noise the tool finds fewer 1 millimetre bumps. The pink line is the harder kind, where neighbouring points are wrong together, like a slow wave. It is much worse: even weak noise of that kind hides most 1 millimetre changes, and the noise floor is about three times higher. Real scanners are probably somewhere between. We have no real scans, so we cannot say where. What we can say is: this is the range, and a change smaller than the noise floor should not be reported as real.");
+s.addNotes("About 1 minute, and the most important slide for honesty. The blue line is the gentle kind of noise from the last slide: with more noise the tool finds fewer 1 millimetre bumps. The pink line is the harder kind, where neighbouring points are wrong together, like a slow wave. It is much worse: even weak noise of that kind hides most 1 millimetre changes, and the noise floor is about three times higher. Real scanners are probably somewhere between. We have no real scans, so we cannot say where. What the tool can do: a small neural network looks at the change map of every comparison and says whether its noise looks smooth. If it does, and the noise floor was measured with the gentle kind, the report warns that the floor is too low. On 26 simulated sessions it was right every time.");
 
-// 10  Learned methods vs simple
+// 10  How sure: a range for every answer
+s = pres.addSlide({ masterName: "CONTENT", sectionTitle: "Honesty and AI" });
+label(s, "Honesty");
+s.addText("How sure is each answer?", { placeholder: "title" });
+const SURE = { out: "B2182B", in: "2166AC", possible: "F4A261", within: "D9D9D9" };   // the map's own colours (config.CONFIDENCE)
+const sureW = 2.25, sureH = sureW * 535 / 389;                                      // front view of the how-sure map
+[["good", "Good scanner", C.accent4, "2.5 mm: a repeat scan would read 2.4 to 2.6 mm", "Clearly changed: both cheeks"],
+ ["poor", "Poor scanner", C.accent3, "2.4 mm: a repeat scan would read 1.8 to 3.1 mm", "Clearly changed: nothing"]].forEach(([k, h, col, range, verdict], i) => move("fade", () => {
+  const x = 0.7 + i * 3.85;
+  text(s, h, { x, y: 1.65, w: 3.55, h: 0.45, fontSize: 22, bold: true, color: col, fontFace: "+mj-lt" });
+  card(s, `${h} map card`, x, 2.15, 3.55, sureH + 0.2, HEX.white, HEX.violet);
+  pic(s, `sure_${k}.png`, { x: x + (3.55 - sureW) / 2, y: 2.25, w: sureW, h: sureH, objectName: `${h} how-sure map` });
+  text(s, range, { x, y: 5.5, w: 3.55, h: 0.55, fontSize: 15 });
+  text(s, verdict, { x, y: 6.05, w: 3.55, h: 0.35, fontSize: 16, bold: true, color: col });
+}, { dur: 700, gap: 500 }));
+move("fade", () => {
+  card(s, "How card", 8.45, 1.65, 4.15, 4.8);
+  text(s, "30", { x: 8.75, y: 1.8, w: 3.6, h: 0.9, fontSize: 54, bold: true, color: C.accent3, fontFace: "+mj-lt" });
+  text(s, "more runs of the comparison, each with fresh noise and a nudged line-up. Their spread gives the range.", { x: 8.75, y: 2.75, w: 3.6, h: 1.2, fontSize: 15 });
+  [["out", "Clearly changed"], ["possible", "Possibly changed"], ["within", "Within the noise"]].forEach(([c, t], j) => {
+    const y = 4.05 + j * 0.38;
+    s.addShape(pres.ShapeType.ellipse, { x: 8.78, y: y + 0.06, w: 0.22, h: 0.22, fill: { color: SURE[c] }, line: { color: SURE[c], width: 0.5 }, objectName: reg(`Sure legend ${j + 1} dot`) });
+    if (c === "out") s.addShape(pres.ShapeType.ellipse, { x: 9.04, y: y + 0.06, w: 0.22, h: 0.22, fill: { color: SURE.in }, line: { color: SURE.in, width: 0.5 }, objectName: reg("Sure legend inward dot") });
+    text(s, t, { x: 9.4, y, w: 3.0, h: 0.35, fontSize: 14, color: C.accent5 });
+  });
+  text(s, "Checked: 96 of 100 repeat scans fell inside their range. My first version managed only 5 of 10.", { x: 8.75, y: 5.25, w: 3.6, h: 1.1, fontSize: 15, bold: true, color: C.accent4 });
+}, { dur: 700 });
+credit(s, "The two simulated scan sessions of the demo (HUTUBS head, CC BY 4.0), front view. Optional: a box in the app.");
+s.addNotes("About 1 minute. The noise floor is one number for the whole head. This slide adds a range to every answer. The tool runs the same comparison 30 more times, each time with fresh simulated scanner noise and with the line-up started from a slightly different position. How much the answer wobbles gives a range: where a repeat scan would likely read. Left, the good scanner: the swelling reads 2.5 millimetres, and a repeat scan would read between 2.4 and 2.6. Both cheeks are marked clearly changed. Right, the poor scanner from the demo: 2.4 millimetres, but a repeat scan could read anything from 1.8 to 3.1, and nothing on the head is clearly changed. You will see this same poor-scanner scan in the demo, where the tool reports a change in the wrong place: the range already warns about it. I checked the ranges against new simulated scans of one head with the gentle kind of noise: 96 of 100 fell inside. My first version was too confident, only 5 of 10, because it forgot that this scan is itself just one random draw. Finding that mistake by testing is the point.");
+
+// 11  Learned methods vs simple
 s = pres.addSlide({ masterName: "CONTENT", sectionTitle: "Honesty and AI" });
 label(s, "Honesty");
 s.addText("Smarter methods? On 58 heads the simple one won", { placeholder: "title" });
@@ -358,7 +388,7 @@ move("fade", () => {
 credit(s, "Simulated scans: 3 own heads and 55 HUTUBS heads. A tuned network might do better; ours was not tuned.");
 s.addNotes("About 50 seconds. We also tried learning-based methods, small neural networks, for three jobs: finding very small bumps, naming the type of change, and judging scan quality. We compared each with a simple rule we wrote ourselves, on the same simulated scans, using 58 different heads, and testing every head with a network that had never seen it. The simple rule won or tied every time. For very small bumps the network was far worse. We did not tune the networks, so I do not claim networks are bad in general; only that here, the clear rule is the better choice, and it can be explained.");
 
-// 11  AI writes, checked
+// 12  AI writes, checked
 s = pres.addSlide({ masterName: "CONTENT", sectionTitle: "Honesty and AI" });
 label(s, "AI in the report");
 s.addText("An AI writes the summary, and its words are checked", { placeholder: "title" });
@@ -378,23 +408,24 @@ move("fade", () => {
 move("fade", () => {
   card(s, "Privacy card", 8.55, 4.3, 4.05, 2.3);
   text(s, "Privacy", { x: 8.85, y: 4.5, w: 3.5, h: 0.4, fontSize: 16, bold: true, color: C.accent4 });
-  text(s, "Only numbers are sent, never a scan or an image. A model on this computer is the backup.", { x: 8.85, y: 4.95, w: 3.5, h: 1.5, fontSize: 16 });
+  text(s, "Only numbers are sent, never a scan or an image. Questions typed into the app stay on this computer.", { x: 8.85, y: 4.95, w: 3.5, h: 1.5, fontSize: 16 });
 }, { dur: 700 });
-s.addNotes("About 1 minute. The report contains one short paragraph in plain English, and an AI language model can write it from the measured numbers. But AI can be wrong, so we do not trust it. Every number in its text must match a measured number, and every claim of the type 'above the noise' or 'within the noise' must match the measurement. It must also not use words like diagnosis. If anything fails, the report uses a fixed sentence instead and says why. The example is real: the AI called a 2.5 millimetre change 'within the noise' when it was above it, and the check threw the text out. Only numbers ever leave the computer, never scans or images, and a model on this laptop is the backup.");
+s.addNotes("About 1 minute. The report contains one short paragraph in plain English, and an AI language model can write it from the measured numbers. But AI can be wrong, so we do not trust it. Every number in its text must match a measured number, and every claim of the type 'above the noise' or 'within the noise' must match the measurement. It must also not use words like diagnosis. If anything fails, the report uses a fixed sentence instead and says why. The example is real: the AI called a 2.5 millimetre change 'within the noise' when it was above it, and the check threw the text out. Only numbers ever leave the computer, never scans or images. In the app you can also type a question about a result, like 'where did it change most?'. That is answered only by a model on this laptop, with the same checks, and a question about health or causes gets a fixed reply.");
 
-// 12  The app
+// 13  The app
 pres.addSection({ title: "Demo and close" });
 s = pres.addSlide({ masterName: "CONTENT", sectionTitle: "Demo and close" });
 label(s, "The app");
 s.addText("How the app works", { placeholder: "title" });
 const appW = 8.3, appH = (appW * 892) / 1652, k = appW / 1652;                       // screenshot is 1652 x 892 px
 move("fade", () => pic(s, "app_window.png", { x: 0.7, y: 1.8, w: appW, h: appH, objectName: "Screenshot of the app window" }), { dur: 700 });
-const appSteps = [["Pick two scans", "Or press Simulated demo.", 1380, 110],
-                  ["Press a button", "Run comparison, or a whole simulated scan session.", 950, 246],
-                  ["Read the verdict", "Green pass, orange warn, red fail, with the reason.", 755, 312],
-                  ["Check the numbers", "Noise floor and the largest changes, each above or within it.", 755, 385],
-                  ["See the colour map", "Red moved outward, blue moved inward.", 1595, 335],
-                  ["Read it in words", "A short summary. The PDF report and 3D viewer open from the buttons.", 1590, 715]];
+// marker positions are pixels of the screenshot (presentation/make_screens.py, window 1652 x 972, cropped to 892 high)
+const appSteps = [["Pick two scans", "Or press Simulated demo.", 1380, 112],
+                  ["Press a button", "Run comparison, or a whole simulated scan session.", 1000, 292],
+                  ["Read the verdict", "Green pass, orange warn, red fail, with the reason.", 770, 360],
+                  ["Check the numbers", "Noise floor and the largest changes, each above or within it.", 770, 470],
+                  ["See the colour map", "Red moved outward, blue moved inward.", 1595, 410],
+                  ["Read it, or ask", "A short summary, and a box to ask a question about it.", 1600, 517]];
 appSteps.forEach(([h, d, px, py], i) => move("fade", () => {
   const y = 1.8 + i * 0.77;
   badge(s, `App marker ${i + 1}`, i + 1, 0.7 + px * k - 0.2, 1.8 + py * k - 0.2, 0.4, C.accent2);
@@ -403,9 +434,9 @@ appSteps.forEach(([h, d, px, py], i) => move("fade", () => {
   text(s, d, { x: 9.8, y: y + 0.3, w: 2.8, h: 0.45, fontSize: 11, color: C.accent5 });
 }, { dur: 400, gap: 250 }));
 text(s, "Simulated scans of a HUTUBS head (TU Berlin, CC BY 4.0). Every button runs a command-line tool.", { x: 0.7, y: 6.4, w: 8.3, h: 0.5, fontSize: 12, color: C.accent5 });
-s.addNotes("About 45 seconds. This is the app a user sees. It is a normal desktop window, no typing of commands. One: pick the first and the second scan, or press Simulated demo if you have no second scan. Two: press a button. Run comparison compares the two files; Simulated scan session makes two scan files first. Three: the coloured banner is the quality verdict: green pass, orange warn, red fail, always with the reason. Four: the number cards show the noise floor and the largest outward and inward change, each marked above or within the noise floor. Five: the colour map. Six: a short summary in words, and buttons to open the PDF report and the 3D viewer. The window itself measures nothing: every button runs the same command-line tool, so the window and the command line cannot disagree.");
+s.addNotes("About 45 seconds. This is the app a user sees. It is a normal desktop window, no typing of commands. One: pick the first and the second scan, or press Simulated demo if you have no second scan. Two: press a button. Run comparison compares the two files; Simulated scan session makes two scan files first. Three: the coloured banner is the quality verdict: green pass, orange warn, red fail, always with the reason. Four: the number cards show the noise floor and the largest outward and inward change, each marked above or within the noise floor. Five: the colour map. Six: a short summary in words, with a box underneath to ask a question about this result; buttons open the PDF report and the 3D viewer. For a simulated session, the purple button reveals the change that was hidden in the second scan. The window itself measures nothing: every button runs the same command-line tool, so the window and the command line cannot disagree.");
 
-// 13  Demo
+// 14  Demo
 s = pres.addSlide({ masterName: "CONTENT", sectionTitle: "Demo and close" });
 label(s, "Demo");
 s.addText("Demo: a simulated scan session", { placeholder: "title" });
@@ -423,24 +454,25 @@ move("wipeLeft", () => {
 }, { dur: 800 });
 s.addNotes("About 1.5 minutes. Switch to the live window if time allows. The button 'Simulated scan session' makes two separate scan files from a head, the way a scanner would, with a hidden change in the second. Press it with 'good scanner' first: the tool finds both changes near the right cheeks and shows the hidden truth next to its answer. Then 'poor scanner': the tool reports a change above its own noise floor, but far from where the real dent is. This is the point of the demo: a noisy scanner can fool the method, and only because this is a simulation can we see it. In a test of 27 sessions, 9 of them with the poor scanner, 5 of the 10 changes reported above the noise floor were in the wrong place. If the live demo fails, these two pictures are the backup.");
 
-// 14  Examples of results: the report and the history
+// 15  Examples of results: the report and the history
 s = pres.addSlide({ masterName: "CONTENT", sectionTitle: "Demo and close" });
 label(s, "Results");
 s.addText("What you get: a report and a history", { placeholder: "title" });
 move("fade", () => {
   card(s, "Report card", 0.7, 1.8, 5.4, 4.4, C.background2, HEX.violet);
-  pic(s, "report_top.png", { x: 1.05, y: 1.9, w: (4.2 * 1426) / 1296, h: 4.2, objectName: "Top of the PDF report" });
+  const rH = 3.9, rW = (rH * 1881) / 1429;                                         // report_top.png is 1881 x 1429 px
+  pic(s, "report_top.png", { x: 0.7 + (5.4 - rW) / 2, y: 2.05, w: rW, h: rH, objectName: "Top of the PDF report" });
   text(s, "The PDF report: quality checks, heatmap, numbers and a plain-English summary. It always says it is not a medical device.", { x: 0.7, y: 6.3, w: 5.4, h: 0.65, fontSize: 12, color: C.accent5 });
 }, { dur: 700, gap: 400 });
 move("fade", () => {
   card(s, "History card", 6.4, 1.8, 6.2, 4.4, HEX.white, HEX.violet);
-  const hH = 4.1, hW = (hH * 836) / 588;
+  const hH = 4.1, hW = (hH * 783) / 588;                                          // history_left.png is 783 x 588 px
   pic(s, "history_left.png", { x: 6.4 + (6.2 - hW) / 2, y: 1.95, w: hW, h: hH, objectName: "History chart" });
   text(s, "A history, simulated scans: a swelling grows 1 mm per visit and rises out of the grey noise floor.", { x: 6.4, y: 6.3, w: 6.2, h: 0.65, fontSize: 12, color: C.accent5 });
 }, { dur: 700 });
 s.addNotes("About 45 seconds. Two more results the app produces. On the left, the first page of the PDF report: a warning that it is a student prototype and not a medical device, the two scans, the quality checks with the reason for each, and further down the colour map and the numbers. On the right, the history of one person over several visits. Here it is simulated: we added a swelling that grows by one millimetre each visit. The grey band is the noise floor. The red line rises out of it, so we can say the change is real, while the blue line stays inside it. Both are simulated scans of the public head.");
 
-// 15  Where it could be used
+// 16  Where it could be used
 s = pres.addSlide({ masterName: "CONTENT", sectionTitle: "Demo and close" });
 label(s, "Possible uses");
 s.addText("Where this technology could be used", { placeholder: "title" });
@@ -460,10 +492,10 @@ fields.forEach(([icon, h, d], i) => move("fade", () => {
 move("fade", () => text(s, "Ideas only: none of this has been tested here, and this prototype is not a medical device.", { x: 0.7, y: 6.4, w: 11.9, h: 0.5, fontSize: 16, bold: true, color: C.accent3 }));
 s.addNotes("About 50 seconds. Where could this go? Wherever someone wants to see in millimetres how a surface has changed between two visits. In medicine, for example, to show where swelling went down after an operation. In dentistry, to follow how a jaw or cheek changes during a treatment. In cosmetic surgery, to compare before and after. The core of the program is not specific to faces, so later it could handle arms and legs for sport and rehabilitation, and it could show where a mask or helmet presses on the skin. Outside the body, the same comparison finds dents or wear on a part compared with its design. Be clear: these are ideas, not results. I have tested none of them, and this prototype is not a medical device.");
 
-// 16  Limits
+// 17  Limits
 s = pres.addSlide({ masterName: "CLOSE_DARK", sectionTitle: "Demo and close" });
 s.addText("What this is", { placeholder: "title" });
-[["What it is", "A visualisation prototype for tracking change on a surface.", C.accent1, HEX.violet],
+[["What it is", "A visualization prototype for tracking change on a surface.", C.accent1, HEX.violet],
  ["What it uses", "Simulated scans only, made from a public head database.", C.accent6, HEX.edge],
  ["What it does not do", "It does not diagnose, and the AI never claims a diagnosis.", C.accent2, HEX.fuchsia]].forEach(([h, d, fill, line], i) => move("wipeLeft", () => {
   const x = 0.8 + i * 3.95;
@@ -472,14 +504,14 @@ s.addText("What this is", { placeholder: "title" });
   text(s, d, { x: x + 0.3, y: 3.4, w: 3.1, h: 2.3, fontSize: 22 });
 }, { dur: 700, gap: 300 }));
 text(s, "Head data: HUTUBS database, Brinkmann et al. (2019), CC BY 4.0, doi 10.14279/depositonce-8487.", { x: 0.8, y: 6.5, w: 11.7, h: 0.3, fontSize: 13, color: C.accent5 });
-s.addNotes("About 30 seconds. Close honestly. This is a visualisation and tracking prototype. Every scan in it is simulated, because no real repeat scans were available. It does not diagnose anything, and the AI part never claims to. Credit the head data: HUTUBS, TU Berlin, CC BY 4.0. Then take questions.");
+s.addNotes("About 30 seconds. Close honestly. This is a visualization and tracking prototype. Every scan in it is simulated, because no real repeat scans were available. It does not diagnose anything, and the AI part never claims to. Credit the head data: HUTUBS, TU Berlin, CC BY 4.0. Then take questions.");
 
 (async () => {
   await pres.writeFile({ fileName: OUT });
   await applyTheme(OUT, THEME);
   for (let n = 1; n <= pres.slides.length; n++) {                                   // transitions: a push where a new part starts, a slow fade at the end
     const m = (MOTION[n] ??= { groups: [] });
-    m.transition = [4, 9, 12].includes(n) ? "push" : n === pres.slides.length ? "fadeSlow" : "fade";
+    m.transition = [4, 9, 13].includes(n) ? "push" : n === pres.slides.length ? "fadeSlow" : "fade";   // first slide of each section
   }
   await addMotion(OUT, MOTION);
   console.log("written", OUT);
