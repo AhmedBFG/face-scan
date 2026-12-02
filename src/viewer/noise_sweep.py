@@ -2,6 +2,7 @@
 
     face3d\\Scripts\\python.exe -m src.viewer.noise_sweep data\\head_mm.ply data\\female_head_mm.ply   # ~20 s per head and level
     face3d\\Scripts\\python.exe -m src.viewer.noise_sweep --hutubs-sample 2                           # + 2 HUTUBS heads
+    face3d\\Scripts\\python.exe -m src.viewer.noise_sweep --hutubs-sample 55 --workers 10   # every head (58), ~10 min
 
 Every result so far used one simulated noise (0.3 mm per point, independent for every point). The real
 scanner is undecided and no real scan exists, so that number is a guess. This script repeats the
@@ -130,26 +131,46 @@ def draw(pooled, n_heads, png):
     return png
 
 
+def sweep_head(path):
+    """Every noise level on one head: {level key: measure(...)}. A top-level function so worker processes can run it."""
+    mesh = load_target(path)[0]
+    return {f"{kind}:{sigma:g}": measure(mesh, kind, sigma) for kind, sigma in levels()}
+
+
 def main():
     ap = argparse.ArgumentParser(description="Repeat the bump validation at several noise levels.")
     ap.add_argument("meshes", nargs="*", help="prepared meshes (default: every data/*_mm.ply)")
     ap.add_argument("--hutubs-sample", type=int, default=0, metavar="N",
-                    help="also use N prepared HUTUBS heads (spread evenly over the list)")
+                    help="also use N prepared HUTUBS heads (spread evenly over the list; the number there = all)")
+    ap.add_argument("--workers", type=int, default=1,
+                    help="heads measured at the same time, each in its own process (CPU only; same results)")
     ap.add_argument("--out-dir", default=str(config.RESULTS_DIR / "noise_sweep"))
     args = ap.parse_args()
     paths = [Path(m) for m in args.meshes] or sorted(config.DATA_DIR.glob("*_mm.ply"))
     if args.hutubs_sample:
         every = sorted(config.HUTUBS_DIR.glob("*_mm.ply"))
-        paths += [every[int(i)] for i in np.linspace(0, len(every) - 1, args.hutubs_sample)] if every else []
+        picks = np.linspace(0, len(every) - 1, min(args.hutubs_sample, len(every))) if every else []
+        paths += [every[int(round(i))] for i in picks]
     if not paths:
         raise SystemExit("no prepared meshes (see the README)")
 
+    # every scan of a head draws its noise from config's fixed seeds, so the order or the process does not matter
+    if args.workers > 1:
+        from concurrent.futures import ProcessPoolExecutor
+        with ProcessPoolExecutor(max_workers=args.workers) as pool_:
+            results = {}
+            for path, res in zip(paths, pool_.map(sweep_head, paths)):
+                results[path.stem] = res
+                print(f"{len(results)}/{len(paths)} {path.name} done", flush=True)
+    else:
+        results = {}
+        for path in paths:
+            print(f"{path.name} ...", flush=True)
+            results[path.stem] = sweep_head(path)
     per_head = {}
-    for path in paths:
-        mesh = load_target(path)[0]
-        for kind, sigma in levels():
-            print(f"{path.name}: {kind} noise {sigma:g} mm ...", flush=True)
-            per_head.setdefault(f"{kind}:{sigma:g}", {})[path.stem] = measure(mesh, kind, sigma)
+    for stem, res in results.items():
+        for key, row in res.items():
+            per_head.setdefault(key, {})[stem] = row
     pooled = {key: pool(list(rows.values())) for key, rows in per_head.items()}
 
     out = Path(args.out_dir)

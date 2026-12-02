@@ -511,7 +511,7 @@ def limits(analysis):
         "than that, so a real change should be clearly above it. "
         + ("The quality check does not notice smooth noise (neighbouring points move together; noise sweep in the README)."
            if smooth else
-           "If a real scanner's noise is smooth (neighbouring points move together) the floor is about three times "
+           "If a real scanner's noise is smooth (neighbouring points move together) the floor is two to three times "
            "higher than this, and the quality check does not notice that kind of noise (noise sweep in the README)."),
         "Each point is compared with the NEAREST point of the first scan. Movement along the surface (sideways) is "
         "under-stated; only movement in or out is measured well.",

@@ -81,7 +81,7 @@ def draw(heads, results, session_rows, png):
                   f"{sum(r['rule'] == r['truth'] for r in session_rows)}, network "
                   f"{sum(r['learned'] == r['truth'] for r in session_rows)} of {n} correct", fontsize=9)
     P.figure_header(fig, "Is the noise smooth or independent?",
-                    "Smooth noise survives averaging and makes about three times larger false changes: "
+                    "Smooth noise survives averaging and makes two to three times larger false changes: "
                     "a floor measured with independent noise is then too low.")
     P.figure_footer(fig, "SIMULATED scans and noise models. Green = independent, violet = smooth.")
     fig.savefig(png, dpi=130)

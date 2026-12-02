@@ -15,7 +15,7 @@ def noise(kind, s=0.7):
 
 def test_only_smooth_noise_against_an_independent_floor_warns():
     warn = check_noise_kind(noise("smooth"), "independent")
-    assert warn["verdict"] == "warn" and "three times" in warn["reason"] and "--noise-kind smooth" in warn["reason"]
+    assert warn["verdict"] == "warn" and "two to three times" in warn["reason"] and "--noise-kind smooth" in warn["reason"]
     assert check_noise_kind(noise("smooth"), "smooth")["verdict"] == "pass"
     safe = check_noise_kind(noise("independent", 0.3), "smooth")
     assert safe["verdict"] == "pass" and "safe side" in safe["reason"]

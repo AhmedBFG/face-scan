@@ -200,14 +200,14 @@ def check_noise_kind(noise, floor_kind, scan="both scans"):
     `noise` is report.measure_change's {"kind", "smoothness", "by"} (src/ai/noise_kind.py); `floor_kind` the kind
     the floor was simulated with ('independent' / 'smooth'), None when there is no floor. Only one mismatch
     matters: smooth noise against a floor measured with independent noise. Smooth noise survives the averaging,
-    so its false changes are about three times larger (noise sweep) and changes near that floor may be noise.
+    so its false changes are two to three times larger (noise sweep, 58 heads) and changes near that floor may be noise.
     The other way round the floor is higher than needed: on the safe side. It can only warn."""
     seen = (f"the change map's noise looks {noise['kind'].upper()} (smoothness {noise['smoothness']:.2f}: about 0.3 "
             f"for independent noise, 0.7 for smooth; decided by the {noise['by']})")
     if noise["kind"] == "smooth" and floor_kind == "independent":
         return _check(scan, "noise kind", "warn", noise["smoothness"], "",
                       seen + ", but the noise floor was measured with independent noise. Smooth noise gives about "
-                      "three times larger false changes, so a change near the floor may be noise: measure the floor "
+                      "two to three times larger false changes, so a change near the floor may be noise: measure the floor "
                       "again with smooth noise (validation_figure --noise-kind smooth)")
     fits = ("" if floor_kind is None else
             "; the noise floor was measured with the same kind" if floor_kind == noise["kind"] else

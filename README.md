@@ -504,7 +504,7 @@ head from a *typical* scanner (smooth noise) with NO change against January, Mar
 partner with the hidden +3 / -2 mm change. March: 2.5 mm outward near the right cheek, 1.6 mm inward near the left
 cheek, both correct. February: 0.9 mm out and in, reported ABOVE the noise floor, although nothing changed. That is
 the noise sweep's warning showing up in a history: the floor was measured with gentle independent noise, and a
-scanner with smooth noise produces about three times larger false changes. A history is only as good as the noise
+scanner with smooth noise produces two to three times larger false changes. A history is only as good as the noise
 floor of the scanner that made ALL its scans, so one person's visits should come from one scanner.
 The region volumes make it plain: February's false alarm adds up to 8.4 ml in "rest of the head", spread
 thinly over the whole head, while March's real swelling is 1.1 ml in the right cheek. A large volume spread
@@ -747,10 +747,12 @@ So "the simple method is as good or better" now holds on 58 heads, but only for 
 Every result above used one guessed noise: 0.3 mm per point, independent for every point. No real scanner
 was measured, so this repeats the bump validation (bumps of 1, 2, 3 and 5 mm at four sites, noise floor
 from 20 no-change scans) at several noise levels and for a second kind of noise. `src/viewer/noise_sweep.py`
-(settings in `NOISE_SWEEP`, the noise model is `Harness.noise`); about 4 minutes per head, CPU only:
+(settings in `NOISE_SWEEP`, the noise model is `Harness.noise`); about 70 s per head for all 7 levels, CPU only.
+`--workers N` measures N heads at once in separate processes (same results: every scan's noise comes from a
+fixed seed); all 58 heads with 10 workers took about 10 minutes:
 
 ```powershell
-face3d\Scripts\python.exe -m src.viewer.noise_sweep data\head_mm.ply data\female_head_mm.ply data\ten24_head_mm.ply --hutubs-sample 2
+face3d\Scripts\python.exe -m src.viewer.noise_sweep --hutubs-sample 55 --workers 10     # 3 own heads + all 55 HUTUBS heads
 ```
 
 - **Independent noise:** every point has its own noise (the old assumption).
@@ -758,33 +760,42 @@ face3d\Scripts\python.exe -m src.viewer.noise_sweep data\head_mm.ply data\female
   closer to how a real scanner, or a scanner app that smooths its output, behaves. Made by averaging
   independent noise over each point's 30 nearest points and scaling back to the same size.
 
-Result on 5 heads (head_mm, female_head, ten24_head, two HUTUBS heads; 12 bumps per height and head, so 60
-per height), figure `results/noise_sweep/m9_noise_sweep.png`:
+Result on all 58 heads (head_mm, female_head, ten24_head and the 55 prepared HUTUBS heads; 12 bumps per height
+and head, so 696 per height), figure `results/noise_sweep/m9_noise_sweep.png`:
 
 | noise | level (mm) | noise floor (mm) | found at 1 mm | found at 2 mm | found at 3 mm | found at 5 mm | smallest always found | quality check on this noise |
 |---|---|---|---|---|---|---|---|---|
-| independent | 0.3 | 0.50 (max 0.62) | 97% | 100% | 100% | 100% | 2 mm | PASS |
-| independent | 0.6 | 0.84 (max 1.04) | 55% | 98% | 98% | 100% | 5 mm | WARN |
-| independent | 1.0 | 1.41 (max 1.99) | 20% | 70% | 95% | 100% | 5 mm | FAIL |
-| independent | 1.5 | 1.98 (max 2.77) | 2% | 35% | 75% | 100% | 5 mm | FAIL |
-| smooth | 0.3 | 1.37 (max 1.70) | 12% | 67% | 97% | 100% | 5 mm | PASS |
-| smooth | 0.6 | 2.63 (max 3.13) | 0% | 10% | 35% | 92% | none up to 5 mm | PASS |
-| smooth | 1.0 | 4.29 (max 4.90) | 0% | 3% | 10% | 42% | none up to 5 mm | WARN |
+| independent | 0.3 | 0.57 (max 1.31) | 95% | 99% | 100% | 100% | 3 mm | PASS |
+| independent | 0.6 | 0.81 (max 1.44) | 80% | 99% | 100% | 100% | 5 mm | WARN |
+| independent | 1.0 | 1.21 (max 1.99) | 38% | 96% | 100% | 100% | 5 mm | FAIL |
+| independent | 1.5 | 1.83 (max 2.77) | 6% | 68% | 96% | 100% | 5 mm | FAIL |
+| smooth | 0.3 | 1.21 (max 1.80) | 27% | 94% | 99% | 100% | 5 mm | PASS |
+| smooth | 0.6 | 2.18 (max 3.13) | 2% | 33% | 85% | 99% | none up to 5 mm | PASS |
+| smooth | 1.0 | 3.56 (max 4.90) | 0% | 4% | 25% | 87% | none up to 5 mm | WARN |
+
+("smallest always found" is the worst head: one head that misses a single bump of a height sets it.)
+The first run used 5 heads (the 3 own heads and two HUTUBS heads; kept in `results/noise_sweep_5heads/`) and
+read harsher at the higher levels (1 mm bumps at 0.6 mm independent noise: 55% there, 80% on 58 heads) and a
+higher ratio between the two kinds of noise (about 3x there). Single heads differ a lot (next list), so 5
+heads were too few to pin these numbers down.
 
 What it says:
 
-- **The claim "1 mm changes are found" holds only for low independent noise.** At 0.3 mm independent noise 97%
-  of 1 mm bumps are found; at 0.6 mm only 55%; at 1.0 mm 20%.
-- **Smooth noise is about three times worse at the same size.** The change measurement averages over 30 points,
-  which removes independent noise (floor about 1.3-1.7 x the noise) but cannot remove noise that is the same
-  for all 30 (floor about 4.5 x the noise). At 0.3 mm of smooth noise the floor is 1.4 mm and only 12% of 1 mm
-  bumps and 67% of 2 mm bumps are found.
+- **The claim "1 mm changes are found" holds only for low independent noise.** At 0.3 mm independent noise 95%
+  of 1 mm bumps are found; at 0.6 mm 80%; at 1.0 mm 38%.
+- **Smooth noise is two to three times worse at the same size.** The noise floor with smooth noise is 2.1x the
+  floor with independent noise at 0.3 mm, 2.7x at 0.6 mm and 2.9x at 1.0 mm. The change measurement averages
+  over 30 points, which removes independent noise (floor about 1.2-1.9 x the noise) but cannot remove noise that
+  is the same for all 30 (floor about 3.6-4 x the noise). At 0.3 mm of smooth noise the floor is 1.2 mm and only
+  27% of 1 mm bumps and 94% of 2 mm bumps are found.
 - **The rule-based quality check cannot see smooth noise.** It measures single-point roughness, so it says
-  PASS up to 0.6 mm of smooth noise although the floor is then 2.6 mm. It does warn (and fail) for independent
+  PASS up to 0.6 mm of smooth noise although the floor is then 2.2 mm. It does warn (and fail) for independent
   noise. A scan that passes the quality check can still have a noise floor several times larger than reported
   if its noise is smooth: the measured floor (button "Measure noise floor", `validation_figure`) uses
-  independent noise and says nothing about this.
-- **The floor depends on the head too**: 0.33-0.67 mm on single heads at 0.3 mm independent noise (the
+  independent noise unless smooth is chosen. The noise-kind check (next section) was added for this: it warns
+  when a comparison's noise looks smooth but the floor was measured with independent noise.
+- **The floor depends on the head too**: 0.30-1.31 mm on single heads at 0.3 mm independent noise (the highest
+  three are HUTUBS heads pp81, pp90 and pp29; the
   maximum over 20 scans is a noisy statistic).
 
 Limits of the sweep: all noise is simulated; "smooth" is one guess (one correlation length, equal to the
@@ -797,7 +808,7 @@ So read the table as a range: if the scanner is this noisy, changes smaller than
 
 The sweep's warning, turned into a check. Every comparison now gets a quality line **noise kind**: it WARNS when
 the change map's noise looks smooth but the noise floor was measured with independent noise, because that floor
-is then about three times too low and noise is reported as change.
+is then two to three times too low and noise is reported as change.
 
 ```powershell
 face3d\Scripts\python.exe -m src.viewer.noise_kind_figure      # both tests + trains the network (about 30 s)

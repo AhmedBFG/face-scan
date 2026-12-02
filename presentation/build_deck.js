@@ -29,7 +29,13 @@ const HEX = { sky: "38BDF8", pink: "F472B6", violet: "7C5CFA", fuchsia: "D946EF"
               edge: "2F4BD6", grid: "26358F", card: "0C1F66", navy: "050E33" };
 
 // ---- data from the result files -------------------------------------------------------------------------
-const sweep = R("results/noise_sweep/summary.json").pooled;                     // 5 heads, 60 bumps per height
+const SWEEP = R("results/noise_sweep/summary.json");                              // src.viewer.noise_sweep, every head
+const sweep = SWEEP.pooled, sweepHeads = SWEEP.heads.length;                         // 12 bumps per height and head
+// the noise floor with smooth noise as a multiple of the floor with independent noise of the same size, over the three sizes
+// both kinds were swept at (0.3, 0.6, 1 mm): slide 9's big number. 58 heads: 2.1, 2.7 and 2.9, so "2-3x" (5 heads read 3x)
+const ratios = ["0.3", "0.6", "1"].map((l) => sweep[`smooth:${l}`].noise_floor_mean_mm / sweep[`independent:${l}`].noise_floor_mean_mm);
+const [ratioLo, ratioHi] = [Math.round(Math.min(...ratios)), Math.round(Math.max(...ratios))];
+const floorRatio = ratioLo === ratioHi ? `${ratioLo}×` : `${ratioLo}–${ratioHi}×`;
 const found = (key, h) => (100 * sweep[key].found[h]) / sweep[key].n[h];
 const anomaly = Object.values(R("results/anomaly_hutubs/summary.json").panels).map((p) => p.per_height["1"]);
 const sum = (rows, f) => rows.reduce((a, r) => a + f(r), 0);
@@ -302,8 +308,8 @@ bullets.forEach(([h, d], i) => move("wipeLeft", () => {
   text(s, h, { x: 8.75, y, w: 3.85, h: 0.4, fontSize: 20, bold: true });
   text(s, d, { x: 8.75, y: y + 0.42, w: 3.85, h: 0.9, fontSize: 15, color: C.accent5 });
 }, { gap: 300 }));
-credit(s, `Five heads, ${sweep["independent:0.3"].n["1"]} bumps per height, simulated noise of 0.3 mm per point. 1 mm bumps: ${sweep["independent:0.3"].found["1"]} of ${sweep["independent:0.3"].n["1"]} found.`);
-s.addNotes("About 50 seconds. How do we know the tool works? We cannot ask a person to grow a bump, so we make one on the computer. We press a smooth bump of known size, 1 to 5 millimetres, into a head, add scanner noise and a random head movement, and see whether the tool finds it where it should be. From 2 millimetres up it found every bump; for 1 millimetre it found nearly all. But careful: this assumes the gentle kind of noise from the last slide, on every point separately. The next slide shows what happens with the other kind.");
+credit(s, `${sweepHeads} heads, ${sweep["independent:0.3"].n["1"]} bumps per height, simulated noise of 0.3 mm per point. 1 mm bumps: ${sweep["independent:0.3"].found["1"]} of ${sweep["independent:0.3"].n["1"]} found.`);
+s.addNotes("About 50 seconds. How do we know the tool works? We cannot ask a person to grow a bump, so we make one on the computer. We press a smooth bump of known size, 1 to 5 millimetres, into a head, add scanner noise and a random head movement, and see whether the tool finds it where it should be. On all 58 heads it found every 3 and 5 millimetre bump, 99 percent of the 2 millimetre bumps and 95 percent of the 1 millimetre bumps. But careful: this assumes the gentle kind of noise from the last slide, on every point separately. The next slide shows what happens with the other kind.");
 
 // 9  The honest slide
 pres.addSection({ title: "Honesty and AI" });
@@ -326,12 +332,12 @@ move("wipeLeft", () => {                                                        
 }, { chart: { by: "series", count: 2, dur: 1500, gap: 700 } });
 move("fade", () => {
   card(s, "Message card", 8.5, 1.8, 4.1, 4.75);
-  text(s, "3×", { x: 8.8, y: 1.95, w: 3.5, h: 1.0, fontSize: 60, bold: true, color: C.accent3, fontFace: "+mj-lt" });
+  text(s, floorRatio, { x: 8.8, y: 1.95, w: 3.5, h: 1.0, fontSize: 60, bold: true, color: C.accent3, fontFace: "+mj-lt" });
   text(s, "higher noise floor when the noise is smooth: neighbouring points move together.", { x: 8.8, y: 3.05, w: 3.5, h: 1.4, fontSize: 18 });
   text(s, "We do not know which kind a real scanner has. A small network now spots the smooth kind and warns.", { x: 8.8, y: 4.6, w: 3.5, h: 1.8, fontSize: 18, bold: true, color: C.accent4 });
 }, { dur: 700 });
-credit(s, "Simulated noise on five heads. The noise floor is the biggest false change seen when nothing changed.");
-s.addNotes("About 1 minute, and the most important slide for honesty. The blue line is the gentle kind of noise from the last slide: with more noise the tool finds fewer 1 millimetre bumps. The pink line is the harder kind, where neighbouring points are wrong together, like a slow wave. It is much worse: even weak noise of that kind hides most 1 millimetre changes, and the noise floor is about three times higher. Real scanners are probably somewhere between. We have no real scans, so we cannot say where. What the tool can do: a small neural network looks at the change map of every comparison and says whether its noise looks smooth. If it does, and the noise floor was measured with the gentle kind, the report warns that the floor is too low. On 26 simulated sessions it was right every time.");
+credit(s, `Simulated noise on ${sweepHeads} heads. The noise floor is the biggest false change seen when nothing changed.`);
+s.addNotes("About 1 minute, and the most important slide for honesty. The blue line is the gentle kind of noise from the last slide: with more noise the tool finds fewer 1 millimetre bumps. The pink line is the harder kind, where neighbouring points are wrong together, like a slow wave. It is much worse: even weak noise of that kind hides most 1 millimetre changes, and the noise floor is two to three times higher. Real scanners are probably somewhere between. We have no real scans, so we cannot say where. What the tool can do: a small neural network looks at the change map of every comparison and says whether its noise looks smooth. If it does, and the noise floor was measured with the gentle kind, the report warns that the floor is too low. On 26 simulated sessions it was right every time.");
 
 // 10  How sure: a range for every answer
 s = pres.addSlide({ masterName: "CONTENT", sectionTitle: "Honesty and AI" });

@@ -2,7 +2,7 @@
 
 Why it matters: the noise floor is measured with simulated noise of one kind. Smooth noise (neighbouring
 points move together, what real scanners and their smoothing filters tend to give) survives the averaging
-that removes independent noise, so it gives about three times larger false changes (noise sweep in the
+that removes independent noise, so it gives two to three times larger false changes (noise sweep in the
 README). A floor measured with independent noise is then too low, and noise is reported as change: that is
 the false alarm of folder mode's February scan. The quality check's roughness rule cannot see smooth noise
 (it measures how far a point sits from its neighbours, and with smooth noise they moved together).
