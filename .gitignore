@@ -56,3 +56,4 @@ results/*.gif
 # Third-party repository (FaceScape code, has its own .git, licensed data rules) and IDE settings
 facescape/
 .idea/
+presentation/*.pdf
