@@ -310,6 +310,9 @@ def numbers_in(text):
 
 
 ABOVE_WORDS, WITHIN_WORDS = ("above", "exceed"), ("within", "below", "inside", "under")
+VALUE_CLAIM = re.compile(r"(\d+(?:\.\d+)?)\s*mm\b(?:\s+[\w-]+){0,3}?\s+(?:is|are|was|were|lies|stays|remains)\s+"
+                         r"(?:still\s+|clearly\s+|well\s+)?(within|below|inside|under|above|over)\s+(?:the\s+)?noise\s+floor",
+                         re.I)
 
 
 def verdicts_of(pairs, decimals=1):
@@ -335,6 +338,13 @@ def false_claim(text, verdicts):
     ("not above" is read as "above"), which only costs a fall-back to the fixed sentence. It CANNOT
     judge a sentence that uses both kinds of word, or a wrong place, order or anything else."""
     for sentence in re.split(r"(?<=[.!?])\s+", text):
+        # an explicit "<value> mm ... is within/above the noise floor", even in a sentence that uses both kinds of
+        # word: "The 1.7 mm value is within the noise floor, so it cannot be trusted as a change above noise" passed
+        # the rule below in a real Ask run (1.7 mm was above the floor)
+        for m in VALUE_CLAIM.finditer(sentence):
+            n, said = float(m[1]), "above" if m[2].lower() in ABOVE_WORDS + ("over",) else "within"
+            if verdicts.get(n, said) != said:
+                return f"it described the {n:g} mm change as {said} the noise floor, but it is {verdicts[n]} it"
         low = sentence.lower()
         said = {name for name, words in (("above", ABOVE_WORDS), ("within", WITHIN_WORDS))
                 if any(w in low for w in words)}
@@ -350,7 +360,9 @@ def false_claim(text, verdicts):
 # "the change on the cheek is real", "above the noise floor by 2.5 mm" (2.5 mm was the change itself), and "no change
 # is above this value" when one was. Above the floor is not "real": an expression or pose looks the same. Only the
 # affirmative "is real" is caught, so "not a real change" stays allowed.
-REAL_CLAIM = re.compile(r"\b(is|are|was|were|looks|seems)\s+(really\s+|truly\s+|a\s+)?(real|true|genuine)\b", re.I)
+# "considered": "it is considered a real change" passed an Ask run on 12-02
+REAL_CLAIM = re.compile(r"\b(is|are|was|were|looks|seems)\s+(considered\s+)?(really\s+|truly\s+|a\s+)?(real|true|genuine)\b",
+                        re.I)
 FLOOR_MARGIN = re.compile(r"floor by\s+\d|\d+(\.\d+)?\s*mm\s+(above|over|below|under)\s+the\s+(noise\s+)?floor", re.I)
 NO_CHANGE_ABOVE = re.compile(r"\b(no|none of the)\s+(\w+\s+)?changes?\b[^.]*\b(above|exceed)", re.I)
 

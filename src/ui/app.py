@@ -379,8 +379,8 @@ class App(tk.Tk):
                                            state="readonly", width=11)
         self.floor_kind_box.pack(side="left", padx=px(8))
         ttk.Label(who, text="noise").pack(side="left")
-        ttk.Checkbutton(top, text="Use a language model: the interpretation (Gemini, then the local Ollama; only "
-                                  "numbers are sent) and Ask (the local model only); numbers are checked",
+        ttk.Checkbutton(top, text="Let a language model write the PDF summary (Gemini, then the local Ollama; only "
+                                  "numbers are sent, numbers are checked). Ask always uses the local model only.",
                         variable=self.use_llm).grid(row=3, column=0, columnspan=3, sticky="w", pady=px(3))
         sure = ttk.Frame(top)
         sure.grid(row=4, column=0, columnspan=3, sticky="w", pady=px(3))
@@ -697,8 +697,10 @@ class App(tk.Tk):
         # busy: Enter in the box must not start a second job next to a running one (the button is disabled, Enter not)
         if not question or self._section is None or self._section_file is None or self._busy_since is not None:
             return
-        use_llm = self.use_llm.get()
-        if use_llm and self._viewer is not None and self._viewer.poll() is None:
+        # the LOCAL model always answers (the box above only decides about the PDF summary and Gemini): with the box
+        # unticked for a talk, Ask fell back to the report's own sentences and looked like preset text
+        use_llm = True
+        if self._viewer is not None and self._viewer.poll() is None:
             use_llm = False                        # CLAUDE.md: never the local LLM next to the viewer (4 GB of video memory)
             self.status.configure(text="The 3D viewer is open: answered without the language model.")
         self._start(ask_args(self._section_file, question, use_llm), "Answering from the report's numbers...",

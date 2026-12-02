@@ -55,6 +55,27 @@ TOPICS = (
                                                                                      "first scan", "second scan")),
     (("align", "line", "lined", "residual", "pose"), ("alignment", "the two scans could not")),
     (("simulat", "fake", "real person"), ("the second scan is simulated",)),
+    # questions about the method itself: answered from METHOD below
+    # "colours"/"colour map", not "colour": "What colour is the sky?" must still get the help text
+    (("work", "method", "colours", "colors", "colour map", "color map", "red", "blue", "mean", "noise floor", "line up",
+      "lined up", "average"),
+     ("how the comparison", "the colour map", "the size of a change", "the noise floor is", "the how-sure range")),
+)
+# What the program does, in plain words: a question like "What do the colours mean?" or "How does this work?" had no
+# fact to answer from, so the model said "The report does not say" (first real run). True for every comparison; the
+# only number (the averaging patch) comes from config, so the number check accepts it.
+METHOD = (
+    "how the comparison works: the second scan is lined up with the first on parts that rarely change (the forehead and "
+    "the ears), then for every point the distance to the first scan's surface is measured, outward or inward",
+    "the colour map: red means the surface moved outward, blue means it moved inward, pale means no change",
+    f"the size of a change is the average over the {config.SYNTHETIC['smoothing_neighbours']} nearest points, so a small "
+    "sharp change reads a little lower than it is",
+    "the noise floor is the largest change the method reported when nothing had changed, measured on simulated copies "
+    "of the first scan; a change smaller than the noise floor cannot be told apart from noise",
+    "the how-sure range is where a repeat scan would likely read, found by running the comparison again with fresh "
+    "simulated noise and a slightly different line-up",
+    "this program is a student visualization prototype, not a medical device: it describes how a surface changed in "
+    "shape and cannot say why it changed",
 )
 
 
@@ -70,14 +91,22 @@ def ask_facts(section):
         # one line per region: in a single list the 3B model still missed the nose
         lines += [f"no change above the noise floor in the {r['region']}" for r in ch["regions"]
                   if r["outward_ml"] == 0 and r["inward_ml"] == 0]
+    if ch:
+        # every region's own peaks: "How big is it at the chin?" had only the head's largest changes to go by
+        d = change_decimals(ch)
+        lines += [f"region {r['region']}: largest outward change {r['peak_outward_mm']:.{d}f} mm, largest inward change "
+                  f"{r['peak_inward_mm']:.{d}f} mm" for r in ch.get("regions") or []]
     if confidence_line(ch):                      # only for a comparison run with --confidence
         lines.append(confidence_line(ch))
     lines += check_lines(section)
+    passed = [f"{c['name']} ({c['scan']})" for c in section["quality"]["checks"] if c["verdict"] == "pass"]
+    if passed:                                   # without numbers: their limits are not measurements of this scan
+        lines.append("quality checks that passed: " + ", ".join(passed))
     if section.get("alignment"):
         lines.append(f"alignment residual on the stable regions: {section['alignment']['rmse_mm']:.2f} mm")
     if section.get("simulated"):
         lines.append("the second scan is simulated: it shows the method, not a real change")
-    return lines
+    return lines + list(METHOD)
 
 
 def check_lines(section):
@@ -101,16 +130,37 @@ def within_limit_problem(text, checks):
     return None
 
 
+# "How sure is the result?" got "The result is within the noise floor" (12-02 run), with no number for the number
+# check to judge, while both largest changes were above it. Only "the result/change(s)/swelling/dent" right after
+# "the": "The nose change is within the noise floor" names a region and may be true.
+RESULT_WITHIN = re.compile(r"\bthe\s+(result|results|change|changes|swelling|dent)\s+(is|are|was|were)\s+(still\s+)?"
+                           r"(within|below|inside|under)\s+the\s+noise\s+floor", re.I)
+
+
+def _all_above(section):
+    ch = section["change"]
+    return bool(ch) and all(ch[k]["above_floor"] for k in ("outward", "inward"))
+
+
 def _any_above(section):
     ch = section["change"]
     return bool(ch) and any(ch[k]["above_floor"] for k in ("outward", "inward"))
 
 
 def _verdicts(section):
+    """Above or within the floor for every change size among the facts: the two largest changes, each region's peaks
+    and the how-sure ranges. A real run said "the left cheek moved outward by 0.3 mm ... above the noise floor" (a
+    region peak, within it) and "2.3-2.5 mm ... within the noise floor" (a range, above it); with only the two
+    largest changes judged, both passed."""
     ch = section["change"]
     if not ch or ch["noise_floor_mm"] is None:
         return {}
-    return verdicts_of(((ch[k]["mm"], ch[k]["above_floor"]) for k in ("outward", "inward")), change_decimals(ch))
+    floor = ch["noise_floor_mm"]
+    pairs = [(ch[k]["mm"], ch[k]["above_floor"]) for k in ("outward", "inward")]
+    pairs += [(r[k], r[k] > floor) for r in ch.get("regions") or [] for k in ("peak_outward_mm", "peak_inward_mm")]
+    c = ch.get("confidence") or {}
+    pairs += [(x, x > floor) for k in ("outward_range_mm", "inward_range_mm") for x in c.get(k) or []]
+    return verdicts_of(pairs, change_decimals(ch))
 
 
 def _has(text, words):
@@ -125,15 +175,25 @@ def refused(question):
     return _has(q, words) or (_has(q, ("normal",)) and not _has(q, MEASUREMENT_WORDS))
 
 
-def keyword_answer(question, lines):
-    """Layer 1: the fact lines that answer the question's topics, as sentences; None if none match."""
+def relevant_lines(question, lines):
+    """The fact lines about the question's topics (TOPICS), plus a region's own lines when the question names it;
+    [] if nothing matches."""
     q = question.lower()
     starts = [s for words, ss in TOPICS if _has(q, words) for s in ss]
     if not starts and _has(q, ("chang",)):           # "change" alone, nothing more specific: the largest changes
         starts = ["largest"]
     picked = [line for line in lines if line.lower().startswith(tuple(starts))] if starts else []
-    # an unchanged region only when the question names it ("Did the nose change?"), not in every answer
-    picked += [line for line in lines if line.startswith("no change above") and line.rsplit("the ", 1)[-1] in q]
+    # a region only when the question names it ("Did the nose change?"), not in every answer
+    named = [r for r in {line.rsplit("the ", 1)[-1] for line in lines if line.startswith("no change above")}
+             | {line[len("region "):].split(":")[0] for line in lines if line.startswith("region ")} if r in q]
+    picked += [line for line in lines if line not in picked and any(
+        line.startswith((f"no change above the noise floor in the {r}", f"region {r}:")) for r in named)]
+    return picked
+
+
+def keyword_answer(question, lines):
+    """Layer 1: the fact lines that answer the question's topics, as sentences; None if none match."""
+    picked = relevant_lines(question, lines)
     if not picked:
         return None
     return " ".join(line[0].upper() + line[1:] + ("" if line.endswith(".") else ".") for line in picked)
@@ -153,31 +213,51 @@ def answer(section, question, use_llm=False, generate=None):
                 {"text": HELP, "source": "fixed text (no part of the report matched the question)", "note": None})
     if not use_llm:
         return fallback
-    prompt = ("Answer one question about a comparison of two 3D face scans, using only these facts.\nFacts:\n"
-              + "\n".join(f"- {line}" for line in lines)
-              + f"\nQuestion: {question}\nRules: at most {config.REPORT['ask_max_sentences']} sentences. Use only "
-                "the numbers in the facts, exactly as written. If the facts do not answer the question, say that the "
-                "report does not say. Never say that a change is real or true: say only whether it is above or within "
-                "the noise floor. Describe only: never give a diagnosis, a cause or advice. Plain text.")
+    # The 3B model gets lost in a long list: with every fact line (method, regions, checks) it said "The report does not
+    # say" to 9 of 15 everyday questions (12-02 run). So it sees the core facts plus the lines about the question's
+    # topics, and every line only when no topic matched. The number check still accepts every computed number.
+    core = facts(section) + [line for line in lines if line.startswith("the second scan is simulated")]
+    topical = [line for line in relevant_lines(question, lines) if line not in core]
+    shown = core + topical if topical else lines
+    prompt = ("You answer one question from a non-expert about a comparison of two 3D face scans, using only these "
+              "facts.\nFacts:\n" + "\n".join(f"- {line}" for line in shown)
+              + f"\nQuestion: {question}\nRules: start with the direct answer, in 1 to 3 full sentences of plain "
+                "English in your own words; do not copy the fact lines. Use only the numbers in the facts, exactly as "
+                "written, with their units. If the facts do not answer the question, say that the report does not "
+                "say. Never say that a change is real or true: say whether it is above or within the noise floor. "
+                "Describe only: never give a diagnosis, a cause or advice.")
     generate = generate or _ollama_generate
+    # a check's measured value (1.19 mm, 0.51%) may be used, its limits ("warn above 1 mm") may not
+    checks = check_lines(section)
+    measured = [line for line in lines if line not in checks] + [LIMIT_TEXT.sub("", line) for line in checks]
+
+    def problem(text):
+        ok, why = validate_text(text, measured, _verdicts(section), config.REPORT["ask_max_sentences"])
+        if not ok:
+            return why
+        if _all_above(section) and RESULT_WITHIN.search(text):
+            return "it called the result within the noise floor, but both largest changes are above it"
+        return claim_problem(text, _any_above(section)) or within_limit_problem(text, section["quality"]["checks"])
+
     notes = []
     for model in (config.REPORT["llm_model"], config.REPORT["llm_fallback_model"]):     # local models only
         try:
             text = generate(model, prompt)
+            why = problem(text)
+            if why:
+                # one second try with the reason: a real run lost "2.4 mm above the noise floor" (read as a margin)
+                # and "within the range 1.5-1.8 mm" (read as within the floor) to checks a rewording passes
+                notes.append(f"The local language model's first answer was discarded because {why}.")
+                text = generate(model, prompt + f"\nYour first answer was: {text.strip()}\nIt was rejected because "
+                                f"{why}. Write a new answer that follows the rules.")
+                why = problem(text)
         except Exception as e:      # no server, no model, timeout: the next model, then layer 1
             notes.append(f"The local language model ({model}) was not available ({type(e).__name__}).")
             continue
-        # a check's measured value (1.19 mm, 0.51%) may be used, its limits ("warn above 1 mm") may not
-        checks = check_lines(section)
-        measured = [line for line in lines if line not in checks] + [LIMIT_TEXT.sub("", line) for line in checks]
-        ok, why = validate_text(text, measured, _verdicts(section), config.REPORT["ask_max_sentences"])
-        if ok and claim_problem(text, _any_above(section)):
-            ok, why = False, claim_problem(text, _any_above(section))
-        elif ok and within_limit_problem(text, section["quality"]["checks"]):
-            ok, why = False, within_limit_problem(text, section["quality"]["checks"])
-        if ok:
-            return {"text": text.strip(), "source": f"local LLM ({model}), numbers checked", "note": None}
-        notes.append(f"The local language model's answer was discarded because {why}.")
+        if not why:
+            return {"text": text.strip(), "source": f"local LLM ({model}), numbers checked",
+                    "note": " ".join(notes) or None}
+        notes.append(f"Its second answer was discarded too, because {why}.")
         break
     return {**fallback, "note": " ".join(notes)}
 

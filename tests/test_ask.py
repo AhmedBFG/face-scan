@@ -23,6 +23,49 @@ def test_keyword_answers_come_from_the_report():
     assert other["text"] == ask.HELP and other["source"].startswith("fixed text")
 
 
+def test_method_questions_and_region_questions_find_their_facts():
+    a = analysis()
+    assert "red means the surface moved outward" in ask.answer(a, "What do the colours on the map mean?")["text"]
+    assert "lined up with the first" in ask.answer(a, "How does this work?")["text"]
+    lines = ask.ask_facts(a)
+    assert any(line.startswith("region right cheek: largest outward change") for line in lines)
+    assert any(line.startswith("quality checks that passed:") for line in lines)
+    chin = ask.relevant_lines("How big is the change at the chin?", lines)
+    assert any(line.startswith("region chin:") for line in chin) and not any("region right cheek" in line for line in chin)
+
+
+def test_a_wrong_answer_gets_one_more_try_and_a_second_wrong_one_falls_back():
+    seen = []
+
+    def gen(m, p):
+        seen.append(p)
+        return "It grew by 7.5 mm." if len(seen) == 1 else "The largest outward change is 2.9 mm near the right cheek."
+    fixed = ask.answer(analysis(), "Where?", use_llm=True, generate=gen)
+    assert "numbers checked" in fixed["source"] and "7.5" in fixed["note"] and "rejected because" in seen[1]
+    twice = ask.answer(analysis(), "Where?", use_llm=True, generate=lambda m, p: "It grew by 7.5 mm.")
+    assert twice["source"] == "the report's own sentences" and "second answer" in twice["note"]
+    # what a real run let through: a region's peak (chin 0.2 mm, within the 0.6 mm floor) called above it ...
+    wrong = "The chin moved outward by 0.2 mm, above the noise floor."
+    assert "within it" in ask.answer(analysis(), "Chin?", use_llm=True, generate=lambda m, p: wrong)["note"]
+    # ... and a numberless "the result is within the noise floor" when both largest changes are above it
+    both = analysis()
+    both["change"]["inward"] = {"mm": 1.1, "where": "near the chin", "above_floor": True}
+    said = "The result is within the noise floor."
+    assert "within the noise floor" in ask.answer(both, "Sure?", use_llm=True, generate=lambda m, p: said)["note"]
+    real = "The result is above the noise floor, hence it is considered a real change."     # the 12-02 run's wording
+    assert "called a change real" in ask.answer(both, "Sure?", use_llm=True, generate=lambda m, p: real)["note"]
+    ok = "The nose change is within the noise floor."                    # a named region may be: not caught
+    assert "numbers checked" in ask.answer(both, "Nose?", use_llm=True, generate=lambda m, p: ok)["source"]
+
+
+def test_an_explicit_value_claim_is_judged_even_next_to_the_other_word():
+    from src.ai.report import false_claim
+    v = {1.7: "above", 0.4: "within"}
+    assert "within the noise floor" in false_claim("The 1.7 mm value is within the noise floor, so it cannot be a "
+                                                   "change above noise.", v)
+    assert false_claim("1.7 mm is above the noise floor while 0.4 mm stays within the noise floor.", v) is None
+
+
 def test_a_health_question_gets_the_fixed_reply_and_no_model_is_asked():
     calls = []
     for q in ("Should I see a doctor?", "Is this swelling dangerous?", "What caused it?", "Is that normal?"):

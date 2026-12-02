@@ -958,7 +958,8 @@ alignment residual and whether it is simulated), in three layers:
    normal, worry, cause, ...) gets a fixed reply that this prototype only describes shape. No model sees it.
 2. Without a language model: the report's own sentences that match the question's words. Always works; anything
    else gets a short help text.
-3. With the language-model box ticked: the LOCAL model (Ollama) answers from the same facts, and its answer must
+3. The LOCAL model (Ollama) answers from the same facts whenever it runs (the language-model box only decides
+   about the PDF summary; with it unticked for a talk, Ask used to give only the report's sentences), and its answer must
    pass the interpretation's checks (every number one of the facts, no diagnosis word, no wrong above/within
    claim), otherwise layer 2 answers and says why. **Never the Gemini API**, even though the interpretation may
    use it: a typed question is free text and could hold a name, and only computed numbers may leave this
@@ -992,6 +993,32 @@ limit/range/level" sentence is now discarded when it is about a quality check th
 values inside a check's reason ("warn above 1 mm", "0.3 for independent noise") are removed from the numbers the
 answer may use. The "real", "noise floor by N" and "no change above" checks moved into `report.claim_problem`, so
 they now also guard the PDF interpretation and the history trend sentence, not only Ask.
+
+**More questions answered (12-02).** 15 everyday questions on the demo (`head_mm` with "How sure"), local
+`qwen2.5:3b`. Before: 13 of 15 from the model, but "What do the colours mean?" and "How does this tool work?" had
+no fact to answer from, and answers copied fact lines ("scan quality verdict: pass"). Changes:
+- **More facts:** six plain sentences about the method (lining up, the colour map, the 30-point average, what the
+  noise floor and the how-sure range are, not a medical device), each region's own peaks, and which checks passed.
+- **Only the facts that fit the question:** with every line in the prompt the 3B model said "The report does not
+  say" to 9 of 15. It now sees the core facts plus the lines the keyword layer finds for the question (all lines
+  only when none match); the number check still accepts every computed number.
+- **One retry:** a rejected answer goes back to the model once with the reason; only a second rejection falls back
+  to the report's sentences. In the run 3 answers were rescued this way ("2.4 mm ... within the noise floor" ->
+  "2.4 mm outward, above the noise floor").
+- **Stricter checks, from that run:** every change size in the facts is judged against the floor (region peaks and
+  how-sure ranges too: "the left cheek moved outward by 0.3 mm ... above the noise floor" passed before); an explicit
+  "<value> mm is within/above the noise floor" is judged even when the sentence also uses the other word ("the 1.7 mm
+  value is within the noise floor, so it cannot be trusted as a change above noise"); "the result/change is within
+  the noise floor" without a number is discarded when both largest changes are above it; "is considered a real
+  change" now counts as calling it real.
+- **Ask no longer depends on the language-model box** (see layer 3).
+
+After: 12 of 15 from the model, in plain sentences (colours, how it works, what the noise floor means, "Can I trust
+the 1.7 mm value?" all answered correctly); the 3 it could not get right twice ("How sure is the result?", "What
+changed on the left side?", "Is this a real person?") fell back to the report's sentences instead of a wrong
+answer. Before these changes 2 of those 3 had passed with a wrong claim. Still possible: vague or
+loosely reasoned sentences without a number (the alignment residual "within the noise floor of 0.6 mm" compares two
+different things; "the scan quality is good, as the largest change is 2.4 mm"). A 3B model is the limit of a 4 GB GPU.
 
 Limits: the keyword layer matches words, it does not understand the question, so an unusual wording gets the
 help text or more lines than needed. The checks on the model catch wrong numbers and five kinds of wrong claim
