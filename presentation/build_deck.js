@@ -16,11 +16,11 @@ const R = (f) => JSON.parse(fs.readFileSync(path.join(ROOT, f), "utf8"));
 const A = (f) => path.join(ASSETS, f);
 
 // ---- theme: one place for colours and fonts -------------------------------------------------------------
-// Dark deck: "background" = deep navy, "text" = white. Heading font Bahnschrift SemiBold ships with Windows 10/11;
-// on a machine without it PowerPoint substitutes another font (text may wrap differently).
+// Dark deck: "background" = deep navy, "text" = white. Titles in Cambria, text in Calibri (chosen 12-02, before:
+// Bahnschrift SemiBold and Segoe UI): both come with Office, so any presenting computer has them.
 const THEME = {
   name: "Face change dark",
-  headFontFace: "Bahnschrift SemiBold", bodyFontFace: "Segoe UI",
+  headFontFace: "Cambria", bodyFontFace: "Calibri",
   colors: { dk1: "FFFFFF", lt1: "050E33", dk2: "C4B5FD", lt2: "0C1F66",
             accent1: "7C5CFA", accent2: "D946EF", accent3: "F472B6", accent4: "38BDF8", accent5: "C4B5FD", accent6: "2F4BD6",
             hlink: "38BDF8", folHlink: "C4B5FD" },
@@ -57,20 +57,20 @@ const C = pres.SchemeColor;
 pres.defineSlideMaster({
   title: "TITLE_DARK", background: { path: A("bg_title.png") },
   objects: [
-    { placeholder: { options: { name: "title", type: "title", x: 0.8, y: 1.35, w: 5.9, h: 2.6, margin: 0, fontSize: 40, color: C.text1, align: "left", valign: "top" }, text: "" } },
+    { placeholder: { options: { name: "title", type: "title", bold: true, x: 0.8, y: 1.35, w: 5.9, h: 2.6, margin: 0, fontSize: 40, color: C.text1, align: "left", valign: "top" }, text: "" } },
     { placeholder: { options: { name: "body", type: "body", x: 0.8, y: 3.6, w: 5.7, h: 1.2, margin: 0, fontSize: 20, color: C.accent5, align: "left", valign: "top" }, text: "" } },
   ],
 });
 pres.defineSlideMaster({
   title: "CLOSE_DARK", background: { path: A("bg_close.png") },
   objects: [
-    { placeholder: { options: { name: "title", type: "title", x: 0.8, y: 0.8, w: 11.7, h: 1.3, margin: 0, fontSize: 40, color: C.text1, align: "left", valign: "middle" }, text: "" } },
+    { placeholder: { options: { name: "title", type: "title", bold: true, x: 0.8, y: 0.8, w: 11.7, h: 1.3, margin: 0, fontSize: 40, color: C.text1, align: "left", valign: "middle" }, text: "" } },
   ],
 });
 pres.defineSlideMaster({
   title: "CONTENT", background: { path: A("bg_content.png") },
   objects: [
-    { placeholder: { options: { name: "title", type: "title", x: 0.7, y: 0.62, w: 11.9, h: 0.95, margin: 0, fontSize: 32, color: C.text1, align: "left", valign: "middle" }, text: "" } },
+    { placeholder: { options: { name: "title", type: "title", bold: true, x: 0.7, y: 0.62, w: 11.9, h: 0.95, margin: 0, fontSize: 32, color: C.text1, align: "left", valign: "middle" }, text: "" } },
     { text: { text: "Face change detection  |  student prototype  |  not a medical device",
               options: { x: 0.7, y: 7.02, w: 9, h: 0.3, fontSize: 11, color: C.accent5, margin: 0, align: "left" } } },
   ],
