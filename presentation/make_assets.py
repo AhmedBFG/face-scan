@@ -311,7 +311,7 @@ def _crop(src, box, out, fractions=False):
 
 
 def make_app_pictures():
-    """The app window, the demo results, a report page, a history chart and the how-sure maps, all from the two
+    """The app window, a report page, a history chart and the how-sure maps, all from the two
     simulated HUTUBS scan sessions of the talk (sim_hutubs_pp10_good_182313 and _poor_182328).
 
     window_*.png: screenshots of the real window made by presentation/make_screens.py (1652 x 972 px). The status line
@@ -322,9 +322,6 @@ def make_app_pictures():
     how-sure maps: results/<session>_A/m5_confidence.png of `src.ai.report ... --confidence`; only the front view.
     """
     _crop(A / "window_good.png", (0, 0, 1652, 892), "app_window.png")
-    # the verdict, the three numbers and the revealed truth: 778 px wide like the pictures the slide was laid out for
-    _crop(A / "window_good_truth.png", (25, 318, 803, 660), "good_crop.png")
-    _crop(A / "window_poor_truth.png", (25, 318, 803, 704), "poor_crop.png")
     _crop(A / "report_raw.png", (0.07, 0.0, 0.93, 0.462), "report_top.png", fractions=True)   # header to "Scan quality"
     _crop(ROOT / "results" / "hutubs_pp10_mm" / "m7_history.png", (0, 0.15, 0.335, 0.93), "history_left.png", fractions=True)
     for kind, session in (("good", "sim_hutubs_pp10_good_182313"), ("poor", "sim_hutubs_pp10_poor_182328")):

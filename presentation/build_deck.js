@@ -361,9 +361,31 @@ move("fade", () => {
   text(s, "Checked: 96 of 100 repeat scans fell inside their range. My first version managed only 5 of 10.", { x: 8.75, y: 5.25, w: 3.6, h: 1.1, fontSize: 15, bold: true, color: C.accent4 });
 }, { dur: 700 });
 credit(s, "The two simulated scan sessions of the demo (HUTUBS head, CC BY 4.0), front view. Optional: a box in the app.");
-s.addNotes("About 1 minute. The noise floor is one number for the whole head. This slide adds a range to every answer. The tool runs the same comparison 30 more times, each time with fresh simulated scanner noise and with the line-up started from a slightly different position. How much the answer wobbles gives a range: where a repeat scan would likely read. Left, the good scanner: the swelling reads 2.5 millimetres, and a repeat scan would read between 2.4 and 2.6. Both cheeks are marked clearly changed. Right, the poor scanner from the demo: 2.4 millimetres, but a repeat scan could read anything from 1.8 to 3.1, and nothing on the head is clearly changed. You will see this same poor-scanner scan in the demo, where the tool reports a change in the wrong place: the range already warns about it. I checked the ranges against new simulated scans of one head with the gentle kind of noise: 96 of 100 fell inside. My first version was too confident, only 5 of 10, because it forgot that this scan is itself just one random draw. Finding that mistake by testing is the point.");
+s.addNotes("About 1 minute. The noise floor is one number for the whole head. This slide adds a range to every answer. The tool runs the same comparison 30 more times, each time with fresh simulated scanner noise and with the line-up started from a slightly different position. How much the answer wobbles gives a range: where a repeat scan would likely read. Left, the good scanner: the swelling reads 2.5 millimetres, and a repeat scan would read between 2.4 and 2.6. Both cheeks are marked clearly changed. Right, the poor scanner from the demo: 2.4 millimetres, but a repeat scan could read anything from 1.8 to 3.1, and nothing on the head is clearly changed. With this poor scanner the tool reported a change above its noise floor 170 millimetres away from the real dent, and in nine such test sessions half of the changes reported above the floor were in the wrong place. The range warns about exactly that. I checked the ranges against new simulated scans of one head with the gentle kind of noise: 96 of 100 fell inside. My first version was too confident, only 5 of 10, because it forgot that this scan is itself just one random draw. Finding that mistake by testing is the point.");
 
-// 11  Learned methods vs simple
+// 11  Where AI is used, and what keeps each part honest
+s = pres.addSlide({ masterName: "CONTENT", sectionTitle: "Honesty and AI" });
+label(s, "AI in this project");
+s.addText("Where AI is used, and how it is kept honest", { placeholder: "title" });
+const aiParts = [["Language model", "Writes the summary", "Gemini (free) or local qwen2.5 3B", "Every number and claim is checked"],
+                 ["Language model", "Answers questions", "qwen2.5 3B, only on this laptop", "Health questions get a fixed reply"],
+                 ["Pretrained", "Finds eyes, nose, mouth", "MediaPipe Face Landmarker", "Its jitter is measured: 1 to 3 mm"],
+                 ["Pretrained", "Same person?", "ArcFace face recognition", "It can only warn, never decide"],
+                 ["Trained by me", "Spots smooth noise", "A small neural network", "Right on 26 of 26 test sessions"],
+                 ["Trained by me", "Tried and dropped", "Three more networks", "A simple rule won: next slide"]];
+const TAG = { "Language model": C.accent4, Pretrained: C.accent5, "Trained by me": C.accent3 };
+aiParts.forEach(([tag, h, model, guard], i) => move("fade", () => {
+  const x = 0.7 + (i % 3) * 4.1, y = 1.75 + Math.floor(i / 3) * 2.3;
+  card(s, `AI part ${i + 1} card`, x, y, 3.8, 2.1);
+  text(s, tag.toUpperCase(), { x: x + 0.25, y: y + 0.18, w: 3.3, h: 0.3, fontSize: 11, bold: true, color: TAG[tag], charSpacing: 3 });
+  text(s, h, { x: x + 0.25, y: y + 0.5, w: 3.3, h: 0.45, fontSize: 20, bold: true, fontFace: "+mj-lt" });
+  text(s, model, { x: x + 0.25, y: y + 1.0, w: 3.3, h: 0.4, fontSize: 14, color: C.accent5 });
+  text(s, guard, { x: x + 0.25, y: y + 1.45, w: 3.3, h: 0.45, fontSize: 14, bold: true, color: C.accent4 });
+}, { dur: 450, gap: 150 }));
+move("fade", () => text(s, "No AI decides alone: each answer is checked, has a fallback, or can only warn.", { x: 0.7, y: 6.4, w: 11.9, h: 0.5, fontSize: 18, bold: true, color: C.accent3 }));
+s.addNotes("About 1 minute. AI is used in five places, and each one has something that keeps it honest. Two language models: one writes the short summary in the report, the other answers questions typed into the app. The summary can use a free online model, Gemini, but only numbers are sent; questions only ever go to a small model running on this laptop, qwen2.5 with 3 billion parameters, because a question could contain a name. Every number and every claim in their text is checked against the measurements, and a question about health or causes gets a fixed reply. Two pretrained models: MediaPipe finds the eyes, nose and mouth on a picture of the scan, and we measured how much its answers jitter, 1 to 3 millimetres. ArcFace, a face recognition model, checks that both scans look like the same person, but it can only warn, never stop a comparison. And one small network I trained myself on simulated scans: it recognises the smooth kind of noise from the honesty slide, and was right on 26 of 26 test sessions. I also trained three more networks, and a simple rule beat them. That is the next slide.");
+
+// 12  Learned methods vs simple
 s = pres.addSlide({ masterName: "CONTENT", sectionTitle: "Honesty and AI" });
 label(s, "Honesty");
 s.addText("Smarter methods? On 58 heads the simple one won", { placeholder: "title" });
@@ -388,7 +410,7 @@ move("fade", () => {
 credit(s, "Simulated scans: 3 own heads and 55 HUTUBS heads. A tuned network might do better; ours was not tuned.");
 s.addNotes("About 50 seconds. We also tried learning-based methods, small neural networks, for three jobs: finding very small bumps, naming the type of change, and judging scan quality. We compared each with a simple rule we wrote ourselves, on the same simulated scans, using 58 different heads, and testing every head with a network that had never seen it. The simple rule won or tied every time. For very small bumps the network was far worse. We did not tune the networks, so I do not claim networks are bad in general; only that here, the clear rule is the better choice, and it can be explained.");
 
-// 12  AI writes, checked
+// 13  AI writes, checked
 s = pres.addSlide({ masterName: "CONTENT", sectionTitle: "Honesty and AI" });
 label(s, "AI in the report");
 s.addText("An AI writes the summary, and its words are checked", { placeholder: "title" });
@@ -412,7 +434,7 @@ move("fade", () => {
 }, { dur: 700 });
 s.addNotes("About 1 minute. The report contains one short paragraph in plain English, and an AI language model can write it from the measured numbers. But AI can be wrong, so we do not trust it. Every number in its text must match a measured number, and every claim of the type 'above the noise' or 'within the noise' must match the measurement. It must also not use words like diagnosis. If anything fails, the report uses a fixed sentence instead and says why. The example is real: the AI called a 2.5 millimetre change 'within the noise' when it was above it, and the check threw the text out. Only numbers ever leave the computer, never scans or images. In the app you can also type a question about a result, like 'where did it change most?'. That is answered only by a model on this laptop, with the same checks, and a question about health or causes gets a fixed reply.");
 
-// 13  The app
+// 14  The app
 pres.addSection({ title: "Demo and close" });
 s = pres.addSlide({ masterName: "CONTENT", sectionTitle: "Demo and close" });
 label(s, "The app");
@@ -434,25 +456,7 @@ appSteps.forEach(([h, d, px, py], i) => move("fade", () => {
   text(s, d, { x: 9.8, y: y + 0.3, w: 2.8, h: 0.45, fontSize: 11, color: C.accent5 });
 }, { dur: 400, gap: 250 }));
 text(s, "Simulated scans of a HUTUBS head (TU Berlin, CC BY 4.0). Every button runs a command-line tool.", { x: 0.7, y: 6.4, w: 8.3, h: 0.5, fontSize: 12, color: C.accent5 });
-s.addNotes("About 45 seconds. This is the app a user sees. It is a normal desktop window, no typing of commands. One: pick the first and the second scan, or press Simulated demo if you have no second scan. Two: press a button. Run comparison compares the two files; Simulated scan session makes two scan files first. Three: the coloured banner is the quality verdict: green pass, orange warn, red fail, always with the reason. Four: the number cards show the noise floor and the largest outward and inward change, each marked above or within the noise floor. Five: the colour map. Six: a short summary in words, with a box underneath to ask a question about this result; buttons open the PDF report and the 3D viewer. For a simulated session, the purple button reveals the change that was hidden in the second scan. The window itself measures nothing: every button runs the same command-line tool, so the window and the command line cannot disagree.");
-
-// 14  Demo
-s = pres.addSlide({ masterName: "CONTENT", sectionTitle: "Demo and close" });
-label(s, "Demo");
-s.addText("Demo: a simulated scan session", { placeholder: "title" });
-const imgW = 5.95;                                                                  // the two crops have different heights
-[["good", "Good scanner", "Both changes found at the right cheeks: 2.5 and 1.6 mm (hidden truth: 3 and 2 mm).", C.accent4, 342],
- ["poor", "Poor scanner", "One change is reported far from where it really is. Only the revealed truth shows it.", C.accent3, 386]].forEach(([k, h, d, col, px], i) => move("fade", () => {
-  const x = 0.7 + i * 6.2;
-  text(s, h, { x, y: 1.65, w: imgW, h: 0.45, fontSize: 22, bold: true, color: col, fontFace: "+mj-lt" });
-  pic(s, `${k}_crop.png`, { x, y: 2.2, w: imgW, h: (imgW * px) / 778, objectName: `${h} result` });
-  text(s, d, { x, y: 5.3, w: imgW, h: 0.7, fontSize: 16 });
-}, { dur: 700, gap: 500 }));
-move("wipeLeft", () => {
-  card(s, "Batch card", 0.7, 6.1, 11.9, 0.7, C.accent1, HEX.violet);
-  text(s, "Poor scanner, 9 test sessions: 5 of 10 changes reported above the noise floor were in the wrong place.", { x: 1.0, y: 6.1, w: 11.3, h: 0.7, fontSize: 16, bold: true, valign: "middle" });
-}, { dur: 800 });
-s.addNotes("About 1.5 minutes. Switch to the live window if time allows. The button 'Simulated scan session' makes two separate scan files from a head, the way a scanner would, with a hidden change in the second. Press it with 'good scanner' first: the tool finds both changes near the right cheeks and shows the hidden truth next to its answer. Then 'poor scanner': the tool reports a change above its own noise floor, but far from where the real dent is. This is the point of the demo: a noisy scanner can fool the method, and only because this is a simulation can we see it. In a test of 27 sessions, 9 of them with the poor scanner, 5 of the 10 changes reported above the noise floor were in the wrong place. If the live demo fails, these two pictures are the backup.");
+s.addNotes("About 45 seconds. This is the app a user sees. It is a normal desktop window, no typing of commands. One: pick the first and the second scan, or press Simulated demo if you have no second scan. Two: press a button. Run comparison compares the two files; Simulated scan session makes two scan files first. Three: the coloured banner is the quality verdict: green pass, orange warn, red fail, always with the reason. Four: the number cards show the noise floor and the largest outward and inward change, each marked above or within the noise floor. Five: the colour map. Six: a short summary in words, with a box underneath to ask a question about this result; buttons open the PDF report and the 3D viewer. For a simulated session, the purple button reveals the change that was hidden in the second scan. The window itself measures nothing: every button runs the same command-line tool, so the window and the command line cannot disagree. If time allows, switch to the live window and press Simulated scan session with the good scanner.");
 
 // 15  Examples of results: the report and the history
 s = pres.addSlide({ masterName: "CONTENT", sectionTitle: "Demo and close" });
@@ -511,7 +515,7 @@ s.addNotes("About 30 seconds. Close honestly. This is a visualization and tracki
   await applyTheme(OUT, THEME);
   for (let n = 1; n <= pres.slides.length; n++) {                                   // transitions: a push where a new part starts, a slow fade at the end
     const m = (MOTION[n] ??= { groups: [] });
-    m.transition = [4, 9, 13].includes(n) ? "push" : n === pres.slides.length ? "fadeSlow" : "fade";   // first slide of each section
+    m.transition = [4, 9, 14].includes(n) ? "push" : n === pres.slides.length ? "fadeSlow" : "fade";   // first slide of each section
   }
   await addMotion(OUT, MOTION);
   console.log("written", OUT);
