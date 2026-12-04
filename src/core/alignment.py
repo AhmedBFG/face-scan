@@ -182,9 +182,13 @@ def icp_align(source_mesh, target_mesh, profile=None, icp_cfg=None):
     fitness = float((d <= cfg["max_correspondence_distance"]).mean())
     # The quality check (milestone 5) must turn this exception into its alignment "fail" verdict:
     # it is raised at the same limit, so only the warn band (rmse below the fail limit) is reachable.
-    if rmse > config.QUALITY["max_alignment_rmse_mm_fail"] or fitness < cfg["min_fitness"]:
-        raise ValueError(f"alignment failed: residual {rmse:.2f} mm, fitness {fitness:.2f} "
-                         f"(limits {config.QUALITY['max_alignment_rmse_mm_fail']} mm / {cfg['min_fitness']}); "
+    max_rmse, min_fit = config.QUALITY["max_alignment_rmse_mm_fail"], cfg["min_fitness"]
+    if rmse > max_rmse or fitness < min_fit:
+        # each value next to its own limit, and which one failed: from "residual 5.64 mm, fitness 0.81 (limits 2.5 mm
+        # / 0.8)" the language model said the fitness was outside the 2.5 mm limit too (12-04 run)
+        bad = " and ".join(n for n, b in (("residual", rmse > max_rmse), ("fitness", fitness < min_fit)) if b)
+        raise ValueError(f"alignment failed on the {bad}: residual {rmse:.2f} mm (fail above {max_rmse:g} mm), "
+                         f"fitness {fitness:.2f} (fail below {min_fit:g}); "
                          "the scans are too different in pose or crop to line up")
 
     return AlignmentResult(

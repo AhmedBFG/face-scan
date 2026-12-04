@@ -22,7 +22,7 @@ from pathlib import Path
 
 import config
 from src.ai.numbers import change_decimals, confidence_line, volume_line
-from src.ai.report import _ollama_generate, claim_problem, facts, validate_text, verdicts_of
+from src.ai.report import _ollama_generate, claim_problem, facts, numbers_in, validate_text, verdicts_of
 
 REFUSAL = ("This prototype only describes how the surface changed in shape. It cannot say what caused a change, "
            "whether it matters for health, or what to do about it: ask a doctor about that.")
@@ -43,7 +43,7 @@ LIMIT_TEXT = re.compile(r"\b(warn|fail)\w*\s+(above|below)\s+\d+(\.\d+)?"
 # discarded twice (12-04 run). A limit may be used when it stands right next to the word limit/threshold ("the limits
 # of 2.5 mm", "the 2.5 mm fail limit"); "The largest change is 2.5 mm" still is not.
 NAMED_LIMIT = re.compile(r"\b(?:limits?|thresholds?)\s+(?:of\s+|at\s+)?(\d+(?:\.\d+)?)"
-                         r"|(\d+(?:\.\d+)?)\s*(?:mm|%)?\s+(?:warn\s+|fail\s+)?(?:limits?|thresholds?)\b", re.I)
+                         r"|(\d+(?:\.\d+)?)\s*(?:mm|%)?\s+(?:(?:warn|fail)\w*\s+)?(?:limits?|thresholds?)\b", re.I)
 # "normal" is refused only when the question is not about the measurement itself ("Is the noise floor normal?")
 MEASUREMENT_WORDS = ("noise", "floor", "volume", "quality", "align", "residual", "scanner")
 HELP = ("I can answer from this report about where and how much the surface changed, the noise floor, the volume "
@@ -56,9 +56,10 @@ TOPICS = (
     (("noise", "floor", "real", "reliab", "trust", "sure", "signific", "above", "within", "certain", "range",
       "repeat"), ("largest", "noise floor", "how sure")),
     (("volume", "ml", "much", "region", "area"), ("volume", "no region")),
-    (("quality", "scan", "good", "bad", "warn", "fail", "pass", "smooth", "hole"), ("scan quality", "both scans",
-                                                                                     "first scan", "second scan")),
-    (("align", "line", "lined", "residual", "pose"), ("alignment", "the two scans could not")),
+    # "same person"/"identity": "Is it the same person?" got "The report does not say" (12-04 run)
+    (("quality", "scan", "good", "bad", "warn", "fail", "pass", "smooth", "hole", "same person", "same face",
+      "identity"), ("scan quality", "both scans", "first scan", "second scan")),
+    (("align", "line", "lined", "residual", "pose", "fitness"), ("alignment", "the two scans could not", "both scans")),
     (("simulat", "fake", "real person"), ("the second scan is simulated",)),
     # questions about the method itself: answered from METHOD below
     # "colours"/"colour map", not "colour": "What colour is the sky?" must still get the help text
@@ -117,8 +118,18 @@ def ask_facts(section):
 def check_lines(section):
     """The quality checks that did not pass, with their reasons. Their reasons also hold LIMIT values ("warn above
     1 mm, fail above 2.5 mm"): the model reads them, but its answer may only use the measured values (answer())."""
-    return [f"{c['scan']} {c['name']} check: {c['verdict']}, {c['reason']}" for c in section["quality"]["checks"]
-            if c["verdict"] != "pass"]
+    return [f"{c['scan']} {c['name']} check: {c['verdict']}, {OLD_ALIGNMENT.sub(_new_alignment, c['reason'])}"
+            for c in section["quality"]["checks"] if c["verdict"] != "pass"]
+
+
+def _new_alignment(m):
+    """An alignment reason written before 12-04 in today's words (src/core/alignment.py), each value next to its own
+    limit: from "fitness 0.81 (limits 2.5 mm / 0.8)" the model said the fitness was past the 2.5 mm limit."""
+    rmse, fit, max_rmse, min_fit = m.groups()
+    bad = " and ".join(n for n, b in (("residual", float(rmse) > float(max_rmse)),
+                                      ("fitness", float(fit) < float(min_fit))) if b)
+    return (f"alignment failed on the {bad}: residual {rmse} mm (fail above {max_rmse} mm), fitness {fit} (fail below "
+            f"{min_fit})")
 
 
 def without_named_limits(text, limits):
@@ -130,16 +141,64 @@ def without_named_limits(text, limits):
     return NAMED_LIMIT.sub(drop, text)
 
 
+# A value with its own limit in a check's reason: "1.2 mm (warn above 1 mm", "0.81 (fail below 0.8" ...
+OWN_LIMIT = re.compile(r"(\d+(?:\.\d+)?)\s*(?:mm|%)?\s*\((?:warn|fail)\s+(above|below)\s+(\d+(?:\.\d+)?)", re.I)
+# ... and the alignment reason before 12-04: "residual 5.64 mm, fitness 0.81 (limits 2.5 mm / 0.8)"
+OLD_ALIGNMENT = re.compile(r"(?:alignment failed: )?residual (\d+(?:\.\d+)?) mm, fitness (\d+(?:\.\d+)?) \(limits (\d+(?:\.\d+)?) mm / "
+                           r"(\d+(?:\.\d+)?)\)")
+# words that put a value past a limit; "above"/"over" only for an upper limit, "below"/"under" only for a lower one
+PAST_ANY = ("outside", "exceed", "beyond", "past", "broke", "breaks", "violat")
+PAST_SIDE = {"above": ("above", "over"), "below": ("below", "under")}
+# a sentence that contrasts ("residual 5.64 mm is too large, while fitness 0.81 was fine") is not judged
+CONTRAST = re.compile(r"\b(while|but|whereas|although|though|fine|passed|met|within|only)\b", re.I)
+
+
+def passed_values(checks):
+    """{value: side of its limit that fails ("above"/"below")} for the values in the reasons of checks that did not
+    pass that are themselves on the good side of their limit: the fitness 0.81 against its 0.8 when only the residual
+    failed."""
+    out = {}
+    for c in checks:
+        if c["verdict"] == "pass":
+            continue
+        pairs = [(float(v), side.lower(), float(lim)) for v, side, lim in OWN_LIMIT.findall(c["reason"])]
+        m = OLD_ALIGNMENT.search(c["reason"])
+        if m:
+            pairs += [(float(m[1]), "above", float(m[3])), (float(m[2]), "below", float(m[4]))]
+        out.update({v: side for v, side, lim in pairs if (v <= lim if side == "above" else v >= lim)})
+    return out
+
+
+def past_limit_problem(text, checks):
+    """The reason to discard `text`, or None: a sentence puts a value past a limit ("residual 5.64 mm and fitness
+    0.81, which is outside the limits of 2.5 mm", 12-04 run) while that value met its own limit."""
+    good = passed_values(checks)
+    for sentence in re.split(r"(?<=[.!?])\s+", text):
+        low = sentence.lower()
+        if not good or CONTRAST.search(sentence) or not re.search(r"\b(limit|threshold)", low):
+            continue
+        for v in set(numbers_in(sentence)) & set(good):
+            if any(re.search(r"\b" + w, low) for w in PAST_ANY + PAST_SIDE[good[v]]):     # not "overall", "understand"
+                return f"it put {v:g} past a limit, but {v:g} met its own limit"
+    return None
+
+
 def within_limit_problem(text, checks):
     """The reason to discard `text`, or None: a sentence calls something within a limit (WITHIN_LIMIT) and is about
     a quality check that did not pass. A sentence is about the checks it names ("alignment", "hole" for "holes",
     "point density"); one that names none ("1.19 mm is within acceptable limits") counts as being about all of them,
     so it is discarded if any check did not pass. `checks` is section["quality"]["checks"]."""
     for sentence in re.split(r"(?<=[.!?])\s+", text):
-        if not WITHIN_LIMIT.search(sentence):
+        m = WITHIN_LIMIT.search(sentence)
+        if not m:
             continue
         named = [c for c in checks if re.search(r"\b" + re.escape(c["name"].rstrip("s")), sentence, re.I)]
-        if any(c["verdict"] != "pass" for c in (named or checks)):
+        bad = [c for c in (named or checks) if c["verdict"] != "pass"]
+        if m[1].lower() in ("below", "under"):
+            # below a LOWER limit is the failure, said truly: "similarity 0.40, below the threshold of 0.68" (12-04)
+            bad = [c for c in bad if not (re.search(r"(warn|fail)\w*\s+below", c["reason"], re.I)
+                                          and not re.search(r"(warn|fail)\w*\s+above", c["reason"], re.I))]
+        if bad:
             return "it called a value within a quality limit, but that quality check warned or failed"
     return None
 
@@ -254,7 +313,9 @@ def answer(section, question, use_llm=False, generate=None):
             return why
         if _all_above(section) and RESULT_WITHIN.search(text):
             return "it called the result within the noise floor, but both largest changes are above it"
-        return claim_problem(text, _any_above(section)) or within_limit_problem(text, section["quality"]["checks"])
+        checks_all = section["quality"]["checks"]
+        return (claim_problem(text, _any_above(section)) or within_limit_problem(text, checks_all)
+                or past_limit_problem(text, checks_all))
 
     notes = []
     for model in (config.REPORT["llm_model"], config.REPORT["llm_fallback_model"]):     # local models only

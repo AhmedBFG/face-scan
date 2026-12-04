@@ -136,8 +136,10 @@ def test_failed_alignment_raises_instead_of_returning_garbage(target):
     """A head nodded by 90 degrees is far outside what ICP can recover. The program must say so
     and not hand back a wrong transform that would produce a heatmap full of fake changes."""
     source = moved_copy(target, make_transform((90, 0, 0), (0, 0, 0)))
-    with pytest.raises(ValueError, match="alignment failed"):
+    with pytest.raises(ValueError, match="alignment failed") as e:
         icp_align(source, target)
+    # each value next to its own limit, and which failed (Ask's model mixed them up in the old "limits a / b", 12-04)
+    assert "failed on the residual and fitness: residual" in str(e.value) and "(fail below 0.8)" in str(e.value)
 
 
 FEMALE = config.DATA_DIR / "female_head_mm.ply"

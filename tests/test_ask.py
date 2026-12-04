@@ -156,6 +156,35 @@ def test_a_limit_may_be_named_as_a_limit_but_not_used_as_a_measurement():
     # a typical value of the noise-kind check is not a limit, even when the model calls it one
     assert ask.without_named_limits("a threshold of 0.7", {2.5}) == "a threshold of 0.7"
     assert ask.without_named_limits("the 2.5 mm fail limit", {2.5}) == "the  mm fail limit"
+    assert ask.without_named_limits("below the 0.68 warning threshold", {0.68}) == "below the  warning threshold"
+
+
+def test_a_value_that_met_its_own_limit_is_not_put_past_a_limit():
+    mixed = ("It failed because the scans could not be lined up due to alignment failure with residual 5.64 mm and "
+             "fitness 0.81, which is outside the limits of 2.5 mm.")                  # the 12-04 run, word for word
+    for reason in ("alignment failed: residual 5.64 mm, fitness 0.81 (limits 2.5 mm / 0.8)",      # summaries before
+                   "alignment failed on the residual: residual 5.64 mm (fail above 2.5 mm), fitness 0.81 (fail below 0.8)"):
+        failed = analysis()
+        failed["quality"]["checks"].append({"scan": "both scans", "name": "alignment", "verdict": "fail", "value": None,
+                                            "unit": "mm", "reason": reason})
+        r = ask.answer(failed, "Why did it fail?", use_llm=True, generate=lambda m, p: mixed)
+        assert "numbers checked" not in r["source"] and "0.81 met its own limit" in r["note"]
+        for fine in ("The residual 5.64 mm is above the 2.5 mm limit, while fitness 0.81 was fine.",
+                     "The fitness 0.81 is above its limit of 0.8.", "The residual 5.64 mm is outside the limits of 2.5 mm."):
+            assert "numbers checked" in ask.answer(failed, "Why?", use_llm=True, generate=lambda m, p: fine)["source"]
+    old = {"scan": "both scans", "name": "alignment", "verdict": "fail",
+           "reason": "alignment failed: residual 5.64 mm, fitness 0.81 (limits 2.5 mm / 0.8); the scans are too different"}
+    assert ask.check_lines({"quality": {"checks": [old]}}) == [   # an old summary is shown to the model in today's words
+        "both scans alignment check: fail, alignment failed on the residual: residual 5.64 mm (fail above 2.5 mm), "
+        "fitness 0.81 (fail below 0.8); the scans are too different"]
+    # below a LOWER limit is the failure: true when said of the identity check (the 12-04 run), not of the alignment
+    identity = {"scan": "both scans", "name": "identity", "verdict": "warn", "reason": "similarity 0.40, warn below 0.68"}
+    said = "The identity check warns, with a similarity of 0.40, which is below the threshold of 0.68."
+    assert ask.within_limit_problem(said, [identity, old]) is None
+    assert ask.within_limit_problem("The alignment residual is below the threshold.", [identity, old]) is not None
+    both = {"verdict": "fail", "reason": "residual 5.64 mm (fail above 2.5 mm), fitness 0.4 (fail below 0.8)"}
+    assert ask.passed_values([both]) == {}                                          # both failed: nothing to protect
+    assert ask.passed_values([{**both, "verdict": "pass"}]) == {}                  # a passed check is not judged
 
 
 def test_the_hidden_truth_of_a_session_is_not_among_the_facts():
