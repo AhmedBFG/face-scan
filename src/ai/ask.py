@@ -39,6 +39,11 @@ WITHIN_LIMIT = re.compile(r"\b(within|below|under|inside)\s+(\w+\s+){0,3}?(thres
 LIMIT_TEXT = re.compile(r"\b(warn|fail)\w*\s+(above|below)\s+\d+(\.\d+)?"
                         r"|\d+(\.\d+)?\s+for\s+(independent|smooth)"
                         r"|\blimits\s+\d+(\.\d+)?\s*mm\s*/\s*\d+(\.\d+)?", re.I)
+# ... but "why did it fail?" is answered by naming the limit: "residual 5.64 mm, outside the limits of 2.5 mm" was
+# discarded twice (12-04 run). A limit may be used when it stands right next to the word limit/threshold ("the limits
+# of 2.5 mm", "the 2.5 mm fail limit"); "The largest change is 2.5 mm" still is not.
+NAMED_LIMIT = re.compile(r"\b(?:limits?|thresholds?)\s+(?:of\s+|at\s+)?(\d+(?:\.\d+)?)"
+                         r"|(\d+(?:\.\d+)?)\s*(?:mm|%)?\s+(?:warn\s+|fail\s+)?(?:limits?|thresholds?)\b", re.I)
 # "normal" is refused only when the question is not about the measurement itself ("Is the noise floor normal?")
 MEASUREMENT_WORDS = ("noise", "floor", "volume", "quality", "align", "residual", "scanner")
 HELP = ("I can answer from this report about where and how much the surface changed, the noise floor, the volume "
@@ -114,6 +119,15 @@ def check_lines(section):
     1 mm, fail above 2.5 mm"): the model reads them, but its answer may only use the measured values (answer())."""
     return [f"{c['scan']} {c['name']} check: {c['verdict']}, {c['reason']}" for c in section["quality"]["checks"]
             if c["verdict"] != "pass"]
+
+
+def without_named_limits(text, limits):
+    """`text` with each number in `limits` removed where it is named as a limit (NAMED_LIMIT), for the number check
+    only: anywhere else a limit value still counts as not computed."""
+    def drop(m):
+        n = m[1] or m[2]
+        return m[0].replace(n, "", 1) if float(n) in limits else m[0]
+    return NAMED_LIMIT.sub(drop, text)
 
 
 def within_limit_problem(text, checks):
@@ -230,9 +244,12 @@ def answer(section, question, use_llm=False, generate=None):
     # a check's measured value (1.19 mm, 0.51%) may be used, its limits ("warn above 1 mm") may not
     checks = check_lines(section)
     measured = [line for line in lines if line not in checks] + [LIMIT_TEXT.sub("", line) for line in checks]
+    limits = {float(n) for line in checks for m in LIMIT_TEXT.finditer(line) if " for " not in m[0]
+              for n in re.findall(r"\d+(?:\.\d+)?", m[0])}
 
     def problem(text):
-        ok, why = validate_text(text, measured, _verdicts(section), config.REPORT["ask_max_sentences"])
+        ok, why = validate_text(without_named_limits(text, limits), measured, _verdicts(section),
+                                config.REPORT["ask_max_sentences"])
         if not ok:
             return why
         if _all_above(section) and RESULT_WITHIN.search(text):

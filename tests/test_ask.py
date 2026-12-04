@@ -136,6 +136,28 @@ def test_only_the_local_model_answers_and_its_numbers_are_checked():
     assert "not available" in offline["note"] and "2.9 mm" in offline["text"]
 
 
+def test_a_limit_may_be_named_as_a_limit_but_not_used_as_a_measurement():
+    failed = analysis()
+    failed["quality"]["checks"].append({"scan": "both scans", "name": "alignment", "verdict": "fail", "value": 5.64,
+                                        "unit": "mm", "reason": "alignment failed: residual 5.64 mm, fitness 0.81 "
+                                                                "(limits 2.5 mm / 0.8)"})
+    # the 12-04 run's answer to "why did it fail?", discarded twice for its "2.5" before NAMED_LIMIT
+    said = ("It failed because the scans could not be lined up, with residual 5.64 mm, which is outside the limits of "
+            "2.5 mm.")
+    assert "numbers checked" in ask.answer(failed, "Why did it fail?", use_llm=True, generate=lambda m, p: said)["source"]
+    for wrong in ("The largest change is 2.5 mm.", "The residual is 2.5 mm, above the limit."):
+        r = ask.answer(failed, "Why?", use_llm=True, generate=lambda m, p: wrong)
+        assert "numbers checked" not in r["source"] and "2.5" in r["note"]
+    warned = analysis()
+    warned["quality"]["checks"].append({"scan": "both scans", "name": "alignment", "verdict": "warn", "value": 1.2,
+                                        "unit": "mm", "reason": "residual 1.2 mm (warn above 1 mm, fail above 2.5 mm)"})
+    named = "The alignment residual of 1.2 mm warned; a fail threshold of 2.5 mm was not reached."
+    assert "numbers checked" in ask.answer(warned, "Ok?", use_llm=True, generate=lambda m, p: named)["source"]
+    # a typical value of the noise-kind check is not a limit, even when the model calls it one
+    assert ask.without_named_limits("a threshold of 0.7", {2.5}) == "a threshold of 0.7"
+    assert ask.without_named_limits("the 2.5 mm fail limit", {2.5}) == "the  mm fail limit"
+
+
 def test_the_hidden_truth_of_a_session_is_not_among_the_facts():
     lines = " ".join(ask.ask_facts({**analysis(), "session": SESSION}))
     assert "3.7" not in lines and "2.3" not in lines and "the second scan is simulated" in lines
