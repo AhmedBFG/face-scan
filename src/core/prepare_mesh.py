@@ -25,6 +25,7 @@ Unit guessing without a header is a guess: pass --units when you know.
 """
 
 import argparse
+import re
 from pathlib import Path
 
 import numpy as np
@@ -38,8 +39,9 @@ from src.core.orientation import (AXES, detect_face_direction, detect_up, face_c
 
 # millimeters per unit
 UNIT_TO_MM = {"mm": 1.0, "cm": 10.0, "m": 1000.0, "in": 25.4}
-# order matters: "centimeters"/"millimeters" both contain "meters"
-_HEADER_WORDS = [("centimet", "cm"), ("millimet", "mm"), ("inch", "in"), ("meter", "m")]
+# order matters: "centimeters"/"millimeters" both contain "meters". Whole words only (\b): a plain "meter" in
+# "parameters" or "diameter", or "inch" in "pinch", read a millimetre mesh as metres or inches (x1000 / x25.4)
+_HEADER_WORDS = [(r"\bcentimet", "cm"), (r"\bmillimet", "mm"), (r"\binch", "in"), (r"\bmet(?:er|re)s?\b", "m")]
 
 
 def read_units_hint(path):
@@ -57,7 +59,7 @@ def read_units_hint(path):
         if line.lstrip().startswith(("#", "comment")):
             low = line.lower()
             for word, unit in _HEADER_WORDS:
-                if word in low:
+                if re.search(word, low):
                     return unit
     return None
 

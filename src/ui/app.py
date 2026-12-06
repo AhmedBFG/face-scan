@@ -581,8 +581,8 @@ class App(tk.Tk):
         if not go:
             self._show_message(f"Nothing was done: {subject} is only stored after they agreed.")
             return
-        args = compare_args(first, second, self.use_llm.get(), subject, self.date.get().strip(), consent,
-                            self.use_confidence.get())
+        args = compare_args(first, second, self._llm_allowed(self.use_llm.get()), subject,
+                            self.date.get().strip(), consent, self.use_confidence.get())
         self._summary = summary_file(first)
         self._start(args, "Comparing (the first run loads models, this can take a minute)...", self._compare_done)
 
@@ -688,8 +688,16 @@ class App(tk.Tk):
         self._show_message(self._session_log + "\nStep 3 of 3: comparing scan B with scan A and writing the report...")
         first, second = self.first.get().strip(), self.second.get().strip()
         self._summary = summary_file(first)
-        self._start(compare_args(first, second, self.use_llm.get(), "", "", confidence=self.use_confidence.get()),
+        self._start(compare_args(first, second, self._llm_allowed(self.use_llm.get()), "", "",
+                                 confidence=self.use_confidence.get()),
                     "Step 3 of 3: comparing the two scans (about a minute)...", self._compare_done)
+
+    def _llm_allowed(self, wanted):
+        """`wanted`, unless the 3D viewer is open: CLAUDE.md, never the local LLM next to the viewer (4 GB of video
+        memory). Every job that can start the model asks here (only Ask did, so a comparison or a history next to the
+        open viewer still loaded it). No status note: _start overwrites it at once; the job's own text says which
+        source wrote it (template / report's own sentences)."""
+        return wanted and not (self._viewer is not None and self._viewer.poll() is None)
 
     def ask_report(self):
         """Answer a typed question about the result on screen from its summary.json (src.ai.ask, a few seconds)."""
@@ -699,10 +707,7 @@ class App(tk.Tk):
             return
         # the LOCAL model always answers (the box above only decides about the PDF summary and Gemini): with the box
         # unticked for a talk, Ask fell back to the report's own sentences and looked like preset text
-        use_llm = True
-        if self._viewer is not None and self._viewer.poll() is None:
-            use_llm = False                        # CLAUDE.md: never the local LLM next to the viewer (4 GB of video memory)
-            self.status.configure(text="The 3D viewer is open: answered without the language model.")
+        use_llm = self._llm_allowed(True)
         self._start(ask_args(self._section_file, question, use_llm), "Answering from the report's numbers...",
                     self._ask_done)
 
@@ -749,7 +754,9 @@ class App(tk.Tk):
             self._show_text(self.history_text, "Choose or type a person first.")
             return
         self._demo_history = demo
-        self._start(history_args(subject, demo, self.hist_llm.get()), "Reading the history...", self._history_done)
+        self._history_subject = subject                # the name box can change while the job runs
+        self._start(history_args(subject, demo, self._llm_allowed(self.hist_llm.get())),
+                    "Reading the history...", self._history_done)
 
     def add_folder(self):
         """Folder mode: every scan in a folder compared with the earliest one and added to this person's history
@@ -767,8 +774,9 @@ class App(tk.Tk):
             self._show_text(self.history_text, f"Nothing was done: {subject} is only stored after they agreed.")
             return
         self._demo_history = False
+        self._history_subject = subject
         self._show_text(self.history_text, f"Comparing every scan in {folder} with the earliest one...")
-        self._start(folder_args(folder, subject, self.hist_llm.get(), consent),
+        self._start(folder_args(folder, subject, self._llm_allowed(self.hist_llm.get()), consent),
                     "Folder mode: about a minute per scan...", self._folder_done)
 
     def _stored_person(self):
@@ -787,7 +795,12 @@ class App(tk.Tk):
         path = filedialog.asksaveasfilename(defaultextension=".csv", initialfile=f"history_{subject}.csv",
                                             filetypes=[("CSV file", "*.csv")], title=f"Export the history of {subject}")
         if path:
-            n = history_store.export_csv(subject, path)
+            try:
+                n = history_store.export_csv(subject, path)
+            except OSError as e:                       # e.g. the file is open in Excel (PermissionError) or a full disk
+                self._show_text(self.history_text, f"Could not write {path}:\n{e}\n\nClose the file if it is open "
+                                                   "in Excel and try again.")
+                return
             self._show_text(self.history_text, f"Wrote {n} rows about {subject} to {path}.\n\nThe file holds face "
                                                f"measurements: give it only to {subject}.")
 
@@ -835,8 +848,8 @@ class App(tk.Tk):
             png = config.RESULTS_DIR / Path(config.DEFAULT_MESH).stem / "m7_history.png"
             gif = png.with_name("m7_timelapse.gif")
         else:
-            png = config.RESULTS_DIR / f"history_{self.hist_subject.get().strip()}.png"
-            gif = config.RESULTS_DIR / f"timelapse_{self.hist_subject.get().strip()}.gif"
+            png = config.RESULTS_DIR / f"history_{self._history_subject}.png"
+            gif = config.RESULTS_DIR / f"timelapse_{self._history_subject}.gif"
         self.history_img.set(png)
         if str(gif) in out and gif.exists():          # the command says it made it now: not one left from before
             self._timelapse = gif

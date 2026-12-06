@@ -69,6 +69,12 @@ def test_units_header_and_guess(tmp_path):
     assert pm.read_units_hint(f) == "mm"
     f.write_text("v 0 0 0\n")
     assert pm.read_units_hint(f) is None
+    # a unit word only as a whole word: these once read a millimetre mesh as metres (x1000) or inches
+    for line in ("# exported with default parameters", "# diameter 12", "# pinch to zoom"):
+        f.write_text(line + "\nv 0 0 0\n")
+        assert pm.read_units_hint(f) is None, line
+    f.write_text("# units: metres\nv 0 0 0\n")
+    assert pm.read_units_hint(f) == "m"
     assert pm.guess_units(0.4) == "m" and pm.guess_units(35.0) == "cm" and pm.guess_units(350.0) == "mm"
 
 

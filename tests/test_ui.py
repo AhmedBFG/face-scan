@@ -219,3 +219,20 @@ def test_window_builds_and_runs_its_buttons_without_crashing(tmp_path):
         assert "mesh not found" in app.compare_text.get("1.0", "end")
     finally:
         app.destroy()
+
+
+def test_no_job_loads_the_language_model_while_the_viewer_is_open():
+    """CLAUDE.md: never the local LLM next to the viewer (4 GB of video memory). Only Ask checked this; a
+    comparison, history or folder job next to the open viewer still asked for the model (12-06)."""
+    from types import SimpleNamespace
+
+    class Proc:
+        def __init__(self, code):
+            self.code = code
+
+        def poll(self):
+            return self.code
+
+    for viewer, wanted, expect in [(None, True, True), (Proc(None), True, False), (Proc(0), True, True),
+                                   (Proc(None), False, False), (None, False, False)]:
+        assert App._llm_allowed(SimpleNamespace(_viewer=viewer), wanted) is expect
