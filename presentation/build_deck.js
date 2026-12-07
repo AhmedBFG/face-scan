@@ -32,13 +32,6 @@ const HEX = { sky: "38BDF8", pink: "F472B6", violet: "7C5CFA", fuchsia: "D946EF"
 const SWEEP = R("results/noise_sweep/summary.json");                              // src.viewer.noise_sweep, every head
 const sweep = SWEEP.pooled, sweepHeads = SWEEP.heads.length;                         // 12 bumps per height and head
 const found = (key, h) => (100 * sweep[key].found[h]) / sweep[key].n[h];
-const anomaly = Object.values(R("results/anomaly_hutubs/summary.json").panels).map((p) => p.per_height["1"]);
-const sum = (rows, f) => rows.reduce((a, r) => a + f(r), 0);
-const anomalyShare = (f) => (100 * sum(anomaly, f)) / sum(anomaly, (r) => r.n);
-const ct = Object.values(R("results/change_type_hutubs/summary.json").results);
-const ctShare = (k) => (100 * sum(ct, (r) => r[k])) / sum(ct, (r) => r.n);
-const ql = Object.values(R("results/quality_learned_hutubs/summary.json").panels);
-const qlShare = (k) => (100 * sum(ql, (r) => r[k].correct)) / sum(ql, (r) => r.n);
 const ALIGN = { rotation_deg: "0.06", point_mm: "0.09" };                          // results/hutubs_pp10_mm/m1_alignment.png
 
 const pres = new pptxgen();
@@ -342,7 +335,7 @@ const aiParts = [["Language model", "Writes the summary", "Gemini (free) or loca
                  ["Pretrained", "Finds eyes, nose, mouth", "MediaPipe Face Landmarker", "Its jitter is measured: 1 to 3 mm"],
                  ["Pretrained", "Same person?", "ArcFace face recognition", "It can only warn, never decide"],
                  ["Trained by me", "Spots smooth noise", "A small neural network", "Right on 26 of 26 test sessions"],
-                 ["Trained by me", "Tried and dropped", "Three more networks", "A simple rule won: next slide"]];
+                 ["Trained by me", "Tried and dropped", "Three more networks", "A simple rule did as well or better"]];
 const TAG = { "Language model": C.accent4, Pretrained: C.accent5, "Trained by me": C.accent3 };
 aiParts.forEach(([tag, h, model, guard], i) => move("fade", () => {
   const x = 0.7 + (i % 3) * 4.1, y = 1.75 + Math.floor(i / 3) * 2.3;
@@ -353,34 +346,9 @@ aiParts.forEach(([tag, h, model, guard], i) => move("fade", () => {
   text(s, guard, { x: x + 0.25, y: y + 1.45, w: 3.3, h: 0.45, fontSize: 14, bold: true, color: C.accent4 });
 }, { dur: 450, gap: 150 }));
 move("fade", () => text(s, "No AI decides alone: each answer is checked, has a fallback, or can only warn.", { x: 0.7, y: 6.4, w: 11.9, h: 0.5, fontSize: 18, bold: true, color: C.accent3 }));
-s.addNotes("About 45 seconds. AI is used in five places, each with a guard. Language models write the report summary and answer questions: every number and claim is checked, and health questions get a fixed reply. Two pretrained models: MediaPipe finds the eyes, nose and mouth, with 1 to 3 millimetres of jitter that we measured, and ArcFace checks it is the same person but can only warn. And a small network I trained spots the smooth kind of noise: right on 26 of 26 test sessions.");
+s.addNotes("About 50 seconds. AI is used in five places, each with a guard. Language models write the report summary and answer questions: every number and claim is checked, and health questions get a fixed reply. Two pretrained models: MediaPipe finds the eyes, nose and mouth, with 1 to 3 millimetres of jitter that we measured, and ArcFace checks it is the same person but can only warn. And a small network I trained spots the smooth kind of noise: right on 26 of 26 test sessions. I trained three more networks, but on 58 heads a simple rule did as well or better, so I kept the rule.");
 
-// 10  Learned methods vs simple
-s = pres.addSlide({ masterName: "CONTENT", sectionTitle: "Honesty and AI" });
-label(s, "Honesty");
-s.addText("Smarter methods? On 58 heads the simple one won", { placeholder: "title" });
-const tasks = ["Finding 1 mm bumps", "Naming the type of change", "Judging scan quality"];
-move("fade", () => {
-  card(s, "Chart card", 0.7, 1.8, 8.3, 4.75);
-  chartTitle(s, "Correct answers, same simulated scans, same questions", 0.95, 7.8);
-}, { dur: 500, gap: 0 });
-move("wipeBottom", () => {                                                          // one task at a time: the simple bar and the learned bar together
-  s.addChart(pres.charts.BAR, [
-    { name: "Simple method (a rule we wrote)", labels: tasks, values: [anomalyShare((r) => r.baseline), ctShare("rule"), qlShare("rules")] },
-    { name: "Learned neural network", labels: tasks, values: [anomalyShare((r) => r.autoencoder), ctShare("learned"), qlShare("learned")] }],
-    { ...chartBase, x: 0.85, y: 2.3, w: 8.0, h: 4.15, barDir: "col", chartColors: [HEX.sky, HEX.pink], barGapWidthPct: 45,
-      showValue: true, dataLabelPosition: "outEnd", dataLabelFormatCode: '0"%"', showLegend: true, legendPos: "b", objectName: reg("Simple vs learned chart") });
-}, { chart: { by: "category", count: 3, dur: 800, gap: 700 } });
-move("fade", () => {
-  card(s, "Lesson card", 9.3, 1.8, 3.3, 4.75);
-  text(s, "The lesson", { x: 9.55, y: 2.0, w: 2.9, h: 0.4, fontSize: 16, bold: true, color: C.accent5 });
-  text(s, "A clear rule beat the learned model, or tied it. We kept the rule.", { x: 9.55, y: 2.5, w: 2.8, h: 2.2, fontSize: 21, bold: true, color: C.accent3, fontFace: "+mj-lt" });
-  text(s, "Each head was tested by a network that never saw it.", { x: 9.55, y: 4.85, w: 2.8, h: 1.5, fontSize: 14, color: C.accent5 });
-}, { dur: 700 });
-credit(s, "Simulated scans: 3 own heads and 55 HUTUBS heads. A tuned network might do better; ours was not tuned.");
-s.addNotes("About 30 seconds. I also tried small neural networks for three jobs and compared each with a simple rule, on the same simulated scans of 58 heads. The rule won or tied every time. The networks were not tuned, so this is no claim about networks in general: here the clear rule is better, and easier to explain.");
-
-// 11  AI writes, checked
+// 10  AI writes, checked
 s = pres.addSlide({ masterName: "CONTENT", sectionTitle: "Honesty and AI" });
 label(s, "AI in the report");
 s.addText("An AI writes the summary, and its words are checked", { placeholder: "title" });
@@ -404,7 +372,7 @@ move("fade", () => {
 }, { dur: 700 });
 s.addNotes("About 30 seconds. A real case: the AI called a 2.5 millimetre change 'within the noise', but it was above the noise floor. The check caught it, and the report used its fixed sentence instead. Only numbers ever leave the computer, and questions stay on this laptop. Without internet the local model, or the fixed sentence, takes over, and the report says which.");
 
-// 12  The app
+// 11  The app
 pres.addSection({ title: "Demo and close" });
 s = pres.addSlide({ masterName: "CONTENT", sectionTitle: "Demo and close" });
 label(s, "The app");
@@ -428,7 +396,7 @@ appSteps.forEach(([h, d, px, py], i) => move("fade", () => {
 text(s, "Simulated scans of a HUTUBS head (TU Berlin, CC BY 4.0). Every button runs a command-line tool.", { x: 0.7, y: 6.4, w: 8.3, h: 0.5, fontSize: 12, color: C.accent5 });
 s.addNotes("About 45 seconds. The app: pick two scans, or press Simulated demo, then press a button. The banner gives the quality verdict with its reason, the cards show the noise floor and the largest changes, then come the colour map and a short summary with a box for questions. Every button runs the same command-line tool. If an answer says 'source: the report's own sentences', the checker refused the model's answer: that is the safety net working. If time allows, show the live window.");
 
-// 13  Examples of results: the report and the history
+// 12  Examples of results: the report and the history
 s = pres.addSlide({ masterName: "CONTENT", sectionTitle: "Demo and close" });
 label(s, "Results");
 s.addText("What you get: a report and a history", { placeholder: "title" });
@@ -446,7 +414,7 @@ move("fade", () => {
 }, { dur: 700 });
 s.addNotes("About 30 seconds. Left, the PDF report: a not-a-medical-device warning, the quality checks with their reasons, then the colour map and the numbers. Right, a simulated history: a swelling growing 1 millimetre per visit rises out of the grey noise floor from the second visit on.");
 
-// 14  The tools it is built with (requirements.txt and the imports in src/, 12-07)
+// 13  The tools it is built with (requirements.txt and the imports in src/, 12-07)
 s = pres.addSlide({ masterName: "CONTENT", sectionTitle: "Demo and close" });
 label(s, "Built with");
 s.addText("The tools behind it", { placeholder: "title" });
@@ -465,6 +433,26 @@ stack.forEach(([tag, tools, use, color], i) => move("fade", () => {
 }, { dur: 400, gap: 150 }));
 move("fade", () => text(s, "All free. Everything runs on one laptop (4 GB of video memory); only Gemini is online, and it gets numbers only.", { x: 0.7, y: 6.5, w: 11.9, h: 0.4, fontSize: 15, bold: true, color: C.accent3 }));
 s.addNotes("About 20 seconds. The tools, all free: Open3D, NumPy and SciPy for the 3D work; MediaPipe, ArcFace and PyTorch for faces; qwen2.5 through Ollama, or Gemini with numbers only; ReportLab and Matplotlib for the report; Tkinter for the window. Over 200 automated tests check every part.");
+
+// 14  Where it could be used (back from f47ce54^, shorter notes, 12-07)
+s = pres.addSlide({ masterName: "CONTENT", sectionTitle: "Demo and close" });
+label(s, "Possible uses");
+s.addText("Where this technology could be used", { placeholder: "title" });
+const fields = [["icon_medical.png", "Medicine", "Showing where swelling went down after an operation or an injury."],
+                ["icon_dental.png", "Dentistry", "Following how a jaw or a cheek changes shape during a treatment."],
+                ["icon_cosmetic.png", "Cosmetic surgery", "Comparing before and after in millimetres, with a noise floor."],
+                ["icon_sport.png", "Sport and rehabilitation", "Later, other body parts: how an arm or a leg changes over weeks."],
+                ["icon_fit.png", "Masks and helmets", "Seeing where a mask, helmet or glasses press on the skin."],
+                ["icon_industry.png", "Industry", "The same method compares a part with its design and finds dents or wear."]];
+fields.forEach(([icon, h, d], i) => move("fade", () => {
+  const x = 0.7 + (i % 3) * 4.1, y = 1.8 + Math.floor(i / 3) * 2.3;
+  card(s, `Field ${i + 1} card`, x, y, 3.8, 2.1);
+  pic(s, icon, { x: x + 0.25, y: y + 0.25, w: 0.8, h: 0.8, objectName: `Field ${i + 1} icon` });
+  text(s, h, { x: x + 1.2, y: y + 0.25, w: 2.45, h: 0.8, fontSize: 19, bold: true, valign: "middle", fontFace: "+mj-lt" });
+  text(s, d, { x: x + 0.25, y: y + 1.2, w: 3.35, h: 0.85, fontSize: 14, color: C.accent5 });
+}, { dur: 450, gap: 100 }));
+move("fade", () => text(s, "Ideas only: none of this has been tested here, and this prototype is not a medical device.", { x: 0.7, y: 6.4, w: 11.9, h: 0.5, fontSize: 16, bold: true, color: C.accent3 }));
+s.addNotes("About 30 seconds. Where could this go? Anywhere someone wants to see, in millimetres, how a surface changed between two visits: swelling after an operation, a jaw during dental treatment, before and after cosmetic surgery. The core is not specific to faces, so later arms and legs for rehabilitation, the fit of masks and helmets, even dents or wear on industrial parts. These are ideas only: none is tested, and this is not a medical device.");
 
 // 15  Limits
 s = pres.addSlide({ masterName: "CLOSE_DARK", sectionTitle: "Demo and close" });
