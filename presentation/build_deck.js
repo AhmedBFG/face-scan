@@ -1,4 +1,4 @@
-// Builds presentation/face_scan.pptx (15 slides, about 12 minutes, non-expert audience, dark navy/violet/pink look).
+// Builds presentation/face_scan.pptx (15 slides, about 8 minutes of talk plus demo and questions, non-expert audience, dark navy/violet/pink look).
 //   1. PYTHONPATH=. face3d\Scripts\python.exe presentation\make_assets.py     (backgrounds, icons, head pictures)
 //   2. cd presentation && node build_deck.js
 // Every number in a chart comes from the result files in ../results, so the deck follows the project;
@@ -178,7 +178,7 @@ move("fade", () => {
 });
 move("fade", () => text(s, "Ahmed Belgacem  |  Applied IT  |  2026", { x: 0.8, y: 6.25, w: 6, h: 0.35, fontSize: 16, color: C.accent5 }));
 text(s, "Head scan: HUTUBS database (TU Berlin, CC BY 4.0). Every scan in this talk is simulated from it.", { x: 0.8, y: 6.95, w: 8, h: 0.3, fontSize: 11, color: C.accent5 });
-s.addNotes("About 30 seconds. Say: This project looks at two 3D scans of the same face, taken at different times, and shows where the surface moved. The picture on the right is what a 3D scan really is: thousands of measured points on the skin. Say clearly that this is a student prototype, never a medical device, and that every scan I show is simulated from a public head database.");
+s.addNotes("About 25 seconds. This project compares two 3D scans of the same face, taken at different times, and shows where the surface moved. The picture is what a 3D scan is: thousands of measured points. It is a student prototype, not a medical device, and every scan I show is simulated from a public head database.");
 
 // 2  The problem
 s = pres.addSlide({ masterName: "CONTENT", sectionTitle: "Introduction" });
@@ -202,7 +202,7 @@ move("fade", () => {
   s.addShape(pres.ShapeType.roundRect, { x: 0.7, y: 5.55, w: 6.7, h: 1.05, rectRadius: 0.12, fill: { color: C.accent1 }, line: { color: C.accent1, width: 0.5 }, objectName: reg("Question card") });
   text(s, "Is a 2 mm difference a real change, or only noise?", { x: 1.0, y: 5.55, w: 6.1, h: 1.05, fontSize: 22, bold: true, valign: "middle", fontFace: "+mj-lt" });
 }, { dur: 600 });
-s.addNotes("About 50 seconds. Explain in plain words: if you scan a person twice, the two scans differ for boring reasons. The head is not in exactly the same position, you can see the blue and the pink scan are shifted against each other. And the scanner is never perfectly accurate. The change we want to find may be only a few millimetres. So the real question is not 'is there a difference', there always is, but 'is it bigger than the noise'. That one question drives the whole project.");
+s.addNotes("About 30 seconds. Two scans of the same person never match exactly: the head is in a slightly different position, and the scanner is never perfectly accurate. So the question is not 'is there a difference', there always is, but 'is it bigger than the noise'.");
 
 // 3  How it works
 pres.addSection({ title: "Method" });
@@ -223,7 +223,7 @@ steps.forEach(([icon, h, d], i) => move("wipeLeft", () => {
   if (i < 3) arrow(s, `Arrow ${i + 1}`, x + 2.77, 3.75);
 }, { gap: 300 }));
 move("fade", () => text(s, "Step 3 is the one that makes the difference: it stops us from calling noise a change.", { x: 0.7, y: 6.3, w: 11.9, h: 0.5, fontSize: 20, bold: true, color: C.accent3 }));
-s.addNotes("About 40 seconds. Walk through the four cards. One: line up the two scans, using the forehead and ears because they hardly change. Two: for every point on the surface, measure how far it moved, outward or inward. Three, the important one: compare each result with the noise floor. Four: produce the colour map, a PDF report and a short summary in plain English. The next three slides show steps one to three.");
+s.addNotes("About 25 seconds. Four steps: line up the two scans on the forehead and ears, measure how far every point moved, outward or inward, compare that with the noise floor, and produce a colour map, a PDF report and a short summary. The next three slides show the first three steps.");
 
 // 4  Step 1: line up
 s = pres.addSlide({ masterName: "CONTENT", sectionTitle: "Method" });
@@ -234,7 +234,7 @@ trio(s, [["stable_regions.png", "Use what stays put", "Pink: forehead and ears. 
          ["align_after.png", "After", `Lined up. Test with a known movement: off by only ${ALIGN.rotation_deg}° and ${ALIGN.point_mm} mm.`, "After alignment"]]);
 move("fade", () => arrow(s, "Before to after arrow", 8.55, 3.5));
 credit(s, "Head: HUTUBS database (TU Berlin), CC BY 4.0. The movement in the test is simulated.");
-s.addNotes("About 50 seconds. Step one is lining up. We do not line up on the whole face, because the thing we look for could be on the face and would get hidden. We use the forehead and ears, shown in pink, which hardly change. Middle picture: two scans of one head, shifted against each other. Right: after lining up they sit on each other. How good is it? We move a scan by a known amount, ask the tool to undo it, and check: it is off by about a twentieth of a degree and a tenth of a millimetre.");
+s.addNotes("About 30 seconds. We line up on the forehead and ears, in pink, because they hardly change; lining up on the whole face could hide the very change we look for. Tested by moving a scan by a known amount and letting the tool undo it: off by about a twentieth of a degree and a tenth of a millimetre.");
 
 // 5  Step 2: the heatmap
 s = pres.addSlide({ masterName: "CONTENT", sectionTitle: "Method" });
@@ -259,7 +259,7 @@ move("fade", () => {
   text(s, "The 3D viewer: turn the head and switch views.", { x: 9.1, y: 6.45, w: 3.5, h: 0.5, fontSize: 12, color: C.accent5, align: "center" });
 }, { dur: 700 });
 credit(s, "Head scan: HUTUBS (TU Berlin), CC BY 4.0. The change is simulated.", 8.2);
-s.addNotes("About 50 seconds. This is what the tool produces. Three views of the same head: the right side, the front and the left side. Red means the surface moved outward, blue inward, pale means no change. Almost the whole head is pale. The red spot is a swelling we added on one cheek, the blue spot a dent on the other. On the right is the 3D viewer I built with Open3D: you can turn the head around and switch between views. The two small balls mark where the tool says the changes are.");
+s.addNotes("About 30 seconds. The result: red moved outward, blue moved inward, pale means no change. The red spot is a swelling we added on one cheek, the blue spot a dent on the other. On the right is my 3D viewer, built with Open3D; the small balls mark the strongest changes.");
 
 // 6  Step 3: noise floor
 s = pres.addSlide({ masterName: "CONTENT", sectionTitle: "Method" });
@@ -277,7 +277,7 @@ move("fade", () => {
   text(s, "The rule", { x: 7.0, y: 5.02, w: 5.4, h: 0.4, fontSize: 19, bold: true, color: C.accent4 });
   text(s, "A change smaller than the noise floor is not reported as real.", { x: 7.0, y: 5.5, w: 5.4, h: 1.0, fontSize: 17 });
 });
-s.addNotes("About 1 minute. Imagine a line across the cheek. On the left, a perfect scan: the 2 millimetre bump is easy to see. Real scanners add noise. In the middle, noise where every point is wrong on its own: if you average over a patch, the errors cancel and the bump is still visible. On the right, noise where neighbouring points are wrong together, like a slow wave: averaging cannot remove it, and the bump is hidden or a false bump appears. That is why the tool measures a noise floor: compare a scan with a copy where nothing changed, and the biggest change it finds is the floor. Smaller than that is not reported as a change. The curves here are drawn for explanation, not measured data.");
+s.addNotes("About 40 seconds. Real scanners add noise. When every point is wrong on its own, averaging cancels it and the bump stays visible. When neighbouring points are wrong together, averaging cannot remove it: a bump can hide, or a false one appear. So the tool measures a noise floor, the biggest change it finds when nothing changed, and does not report anything smaller. These curves are drawn to explain, not measured.");
 
 // 7  Known bumps
 s = pres.addSlide({ masterName: "CONTENT", sectionTitle: "Method" });
@@ -300,7 +300,7 @@ bullets.forEach(([h, d], i) => move("wipeLeft", () => {
   text(s, d, { x: 8.75, y: y + 0.42, w: 3.85, h: 0.9, fontSize: 15, color: C.accent5 });
 }, { gap: 300 }));
 credit(s, `${sweepHeads} heads, ${sweep["independent:0.3"].n["1"]} bumps per height, simulated noise of 0.3 mm per point. 1 mm bumps: ${sweep["independent:0.3"].found["1"]} of ${sweep["independent:0.3"].n["1"]} found.`);
-s.addNotes("About 1 minute. How do we know the tool works? We cannot ask a person to grow a bump, so we make one on the computer. We press a smooth bump of known size, 1 to 5 millimetres, into a head, add scanner noise and a random head movement, and see whether the tool finds it where it should be. On all 58 heads it found every 3 and 5 millimetre bump, 99 percent of the 2 millimetre bumps and 95 percent of the 1 millimetre bumps. But careful: this assumes the gentle kind of noise from the last slide, on every point separately. With the harder kind, where neighbouring points are wrong together, the noise floor is two to three times higher and most 1 millimetre bumps are missed. We have no real scans, so we do not know which kind a real scanner has; a small network spots the smooth kind and the report warns.");
+s.addNotes("About 50 seconds. To test it, we press a bump of known size, 1 to 5 millimetres, into a head, add noise and a random head movement, and check that the tool finds it in the right place. On 58 heads it found every 3 and 5 millimetre bump, 99 percent of the 2 millimetre and 95 percent of the 1 millimetre bumps. The honest limit: that is with the gentle noise. With the harder kind the noise floor is two to three times higher and most 1 millimetre bumps are missed, and we do not know which kind a real scanner has.");
 
 // 8  How sure: a range for every answer
 pres.addSection({ title: "Honesty and AI" });
@@ -331,7 +331,7 @@ move("fade", () => {
   text(s, "Checked: 96 of 100 repeat scans fell inside their range. My first version managed only 5 of 10.", { x: 8.75, y: 5.25, w: 3.6, h: 1.1, fontSize: 15, bold: true, color: C.accent4 });
 }, { dur: 700 });
 credit(s, "The two simulated scan sessions of the demo (HUTUBS head, CC BY 4.0), front view. Optional: a box in the app.");
-s.addNotes("About 1 minute. The noise floor is one number for the whole head. This slide adds a range to every answer. The tool runs the same comparison 30 more times, each time with fresh simulated scanner noise and with the line-up started from a slightly different position. How much the answer wobbles gives a range: where a repeat scan would likely read. Left, the good scanner: the swelling reads 2.5 millimetres, and a repeat scan would read between 2.4 and 2.6. Both cheeks are marked clearly changed. Right, a poor scanner, the same scans the app can make with its Simulated scan session button: 2.4 millimetres, but a repeat scan could read anything from 1.8 to 3.1, and nothing on the head is clearly changed. With this poor scanner the tool reported a change above its noise floor 170 millimetres away from the real dent, and in nine such test sessions half of the changes reported above the floor were in the wrong place. The range warns about exactly that. I checked the ranges against new simulated scans of one head with the gentle kind of noise: 96 of 100 fell inside. My first version was too confident, only 5 of 10, because it forgot that this scan is itself just one random draw. Finding that mistake by testing is the point.");
+s.addNotes("About 45 seconds. The tool reruns each comparison 30 times with fresh simulated noise, which gives a range: where a repeat scan would likely read. Good scanner: 2.5 millimetres, a repeat would read 2.4 to 2.6, clearly changed. Poor scanner: 2.4, but anything from 1.8 to 3.1, so nothing is clearly changed. On new simulated scans 96 of 100 fell inside the range. My first version was too confident, and testing caught it.");
 
 // 9  Where AI is used, and what keeps each part honest
 s = pres.addSlide({ masterName: "CONTENT", sectionTitle: "Honesty and AI" });
@@ -353,7 +353,7 @@ aiParts.forEach(([tag, h, model, guard], i) => move("fade", () => {
   text(s, guard, { x: x + 0.25, y: y + 1.45, w: 3.3, h: 0.45, fontSize: 14, bold: true, color: C.accent4 });
 }, { dur: 450, gap: 150 }));
 move("fade", () => text(s, "No AI decides alone: each answer is checked, has a fallback, or can only warn.", { x: 0.7, y: 6.4, w: 11.9, h: 0.5, fontSize: 18, bold: true, color: C.accent3 }));
-s.addNotes("About 1 minute. AI is used in five places, and each one has something that keeps it honest. Two language models: one writes the short summary in the report, the other answers questions typed into the app. The summary can use a free online model, Gemini, but only numbers are sent; questions only ever go to a small model running on this laptop, qwen2.5 with 3 billion parameters, because a question could contain a name. Every number and every claim in their text is checked against the measurements, and a question about health or causes gets a fixed reply. Two pretrained models: MediaPipe finds the eyes, nose and mouth on a picture of the scan, and we measured how much its answers jitter, 1 to 3 millimetres. ArcFace, a face recognition model, checks that both scans look like the same person, but it can only warn, never stop a comparison. And one small network I trained myself on simulated scans: it recognises the smooth kind of noise from the noise floor slide, and was right on 26 of 26 test sessions. I also trained three more networks, and a simple rule beat them. That is the next slide.");
+s.addNotes("About 45 seconds. AI is used in five places, each with a guard. Language models write the report summary and answer questions: every number and claim is checked, and health questions get a fixed reply. Two pretrained models: MediaPipe finds the eyes, nose and mouth, with 1 to 3 millimetres of jitter that we measured, and ArcFace checks it is the same person but can only warn. And a small network I trained spots the smooth kind of noise: right on 26 of 26 test sessions.");
 
 // 10  Learned methods vs simple
 s = pres.addSlide({ masterName: "CONTENT", sectionTitle: "Honesty and AI" });
@@ -378,7 +378,7 @@ move("fade", () => {
   text(s, "Each head was tested by a network that never saw it.", { x: 9.55, y: 4.85, w: 2.8, h: 1.5, fontSize: 14, color: C.accent5 });
 }, { dur: 700 });
 credit(s, "Simulated scans: 3 own heads and 55 HUTUBS heads. A tuned network might do better; ours was not tuned.");
-s.addNotes("About 50 seconds. We also tried learning-based methods, small neural networks, for three jobs: finding very small bumps, naming the type of change, and judging scan quality. We compared each with a simple rule we wrote ourselves, on the same simulated scans, using 58 different heads, and testing every head with a network that had never seen it. The simple rule won or tied every time. For very small bumps the network was far worse. We did not tune the networks, so I do not claim networks are bad in general; only that here, the clear rule is the better choice, and it can be explained.");
+s.addNotes("About 30 seconds. I also tried small neural networks for three jobs and compared each with a simple rule, on the same simulated scans of 58 heads. The rule won or tied every time. The networks were not tuned, so this is no claim about networks in general: here the clear rule is better, and easier to explain.");
 
 // 11  AI writes, checked
 s = pres.addSlide({ masterName: "CONTENT", sectionTitle: "Honesty and AI" });
@@ -402,7 +402,7 @@ move("fade", () => {
   text(s, "Privacy", { x: 8.85, y: 4.5, w: 3.5, h: 0.4, fontSize: 16, bold: true, color: C.accent4 });
   text(s, "Only numbers are sent, never a scan or an image. Questions typed into the app stay on this computer.", { x: 8.85, y: 4.95, w: 3.5, h: 1.5, fontSize: 16 });
 }, { dur: 700 });
-s.addNotes("About 40 seconds. The previous slides showed where AI is used; this is one real case of the checks at work. The AI wrote that a 2.5 millimetre change was 'within the noise', but it was above the noise floor. The check compared the claim with the measurement, threw the text out, and the report used its fixed sentence instead and said why. Only numbers ever leave the computer, never a scan or an image, and a question typed into the app goes only to the model on this laptop. Without internet, Gemini is skipped: the model on this laptop writes the summary, or the fixed sentence if that fails too, and the report always names which one wrote it.");
+s.addNotes("About 30 seconds. A real case: the AI called a 2.5 millimetre change 'within the noise', but it was above the noise floor. The check caught it, and the report used its fixed sentence instead. Only numbers ever leave the computer, and questions stay on this laptop. Without internet the local model, or the fixed sentence, takes over, and the report says which.");
 
 // 12  The app
 pres.addSection({ title: "Demo and close" });
@@ -426,7 +426,7 @@ appSteps.forEach(([h, d, px, py], i) => move("fade", () => {
   text(s, d, { x: 9.8, y: y + 0.3, w: 2.8, h: 0.45, fontSize: 11, color: C.accent5 });
 }, { dur: 400, gap: 250 }));
 text(s, "Simulated scans of a HUTUBS head (TU Berlin, CC BY 4.0). Every button runs a command-line tool.", { x: 0.7, y: 6.4, w: 8.3, h: 0.5, fontSize: 12, color: C.accent5 });
-s.addNotes("About 1 minute. This is the app a user sees. It is a normal desktop window, no typing of commands. One: pick the first and the second scan, or press Simulated demo if you have no second scan. Two: press a button. Run comparison compares the two files; Simulated scan session makes two scan files first. Three: the coloured banner is the quality verdict: green pass, orange warn, red fail, always with the reason. Four: the number cards show the noise floor and the largest outward and inward change, each marked above or within the noise floor. Five: the colour map. Six: a short summary in words, with a box underneath to ask a question about this result; buttons open the PDF report and the 3D viewer. For a simulated session, the purple button reveals the change that was hidden in the second scan. The window itself measures nothing: every button runs the same command-line tool, so the window and the command line cannot disagree. If someone asks a question in the box and the answer says 'source: the report's own sentences', the checker refused the model's answer and showed the report's own words instead: that is the safety net working, not an error. A question about the same person is always answered with the face recognition check's own sentence, which says it is weak evidence. If time allows, switch to the live window and press Simulated scan session with the good scanner.");
+s.addNotes("About 45 seconds. The app: pick two scans, or press Simulated demo, then press a button. The banner gives the quality verdict with its reason, the cards show the noise floor and the largest changes, then come the colour map and a short summary with a box for questions. Every button runs the same command-line tool. If an answer says 'source: the report's own sentences', the checker refused the model's answer: that is the safety net working. If time allows, show the live window.");
 
 // 13  Examples of results: the report and the history
 s = pres.addSlide({ masterName: "CONTENT", sectionTitle: "Demo and close" });
@@ -444,7 +444,7 @@ move("fade", () => {
   pic(s, "history_left.png", { x: 6.4 + (6.2 - hW) / 2, y: 1.95, w: hW, h: hH, objectName: "History chart" });
   text(s, "A history, simulated scans: a swelling grows 1 mm per visit and rises out of the grey noise floor.", { x: 6.4, y: 6.3, w: 6.2, h: 0.65, fontSize: 12, color: C.accent5 });
 }, { dur: 700 });
-s.addNotes("About 45 seconds. Two more results the app produces. On the left, the first page of the PDF report: a warning that it is a student prototype and not a medical device, the two scans, the quality checks with the reason for each, and further down the colour map and the numbers. On the right, the history of one person over several visits. Here it is simulated: we added a swelling that grows by one millimetre each visit. The grey band is the noise floor. The red line rises out of it, so from the second visit on the change is above the noise floor, while the blue line stays inside it. Both are simulated scans of the public head.");
+s.addNotes("About 30 seconds. Left, the PDF report: a not-a-medical-device warning, the quality checks with their reasons, then the colour map and the numbers. Right, a simulated history: a swelling growing 1 millimetre per visit rises out of the grey noise floor from the second visit on.");
 
 // 14  The tools it is built with (requirements.txt and the imports in src/, 12-07)
 s = pres.addSlide({ masterName: "CONTENT", sectionTitle: "Demo and close" });
@@ -464,7 +464,7 @@ stack.forEach(([tag, tools, use, color], i) => move("fade", () => {
   text(s, use, { x: x + 0.25, y: y + 0.92, w: 5.3, h: 0.35, fontSize: 13, color: C.accent5 });
 }, { dur: 400, gap: 150 }));
 move("fade", () => text(s, "All free. Everything runs on one laptop (4 GB of video memory); only Gemini is online, and it gets numbers only.", { x: 0.7, y: 6.5, w: 11.9, h: 0.4, fontSize: 15, bold: true, color: C.accent3 }));
-s.addNotes("About 30 seconds. These are the tools the prototype is built with, all free. Open3D does the 3D work: loading the scans, lining them up with ICP and measuring distances, with NumPy and SciPy for the maths. For faces, MediaPipe finds the landmarks, ArcFace, run through OpenCV, checks that both scans look like the same person, and PyTorch trains my small networks. The summary is written by a language model: qwen2.5 with 3 billion parameters through Ollama on this laptop, or the free Gemini API, which only ever receives numbers. ReportLab makes the PDF, Matplotlib the maps and charts, and the desktop window is Tkinter. Over 200 automated tests with pytest check every part, and every step is a Git commit.");
+s.addNotes("About 20 seconds. The tools, all free: Open3D, NumPy and SciPy for the 3D work; MediaPipe, ArcFace and PyTorch for faces; qwen2.5 through Ollama, or Gemini with numbers only; ReportLab and Matplotlib for the report; Tkinter for the window. Over 200 automated tests check every part.");
 
 // 15  Limits
 s = pres.addSlide({ masterName: "CLOSE_DARK", sectionTitle: "Demo and close" });
@@ -478,7 +478,7 @@ s.addText("What this is", { placeholder: "title" });
   text(s, d, { x: x + 0.3, y: 3.4, w: 3.1, h: 2.3, fontSize: 22 });
 }, { dur: 700, gap: 300 }));
 text(s, "Head data: HUTUBS database, Brinkmann et al. (2019), CC BY 4.0, doi 10.14279/depositonce-8487.", { x: 0.8, y: 6.5, w: 11.7, h: 0.3, fontSize: 13, color: C.accent5 });
-s.addNotes("About 30 seconds. Close honestly. This is a visualization and tracking prototype. Every scan in it is simulated, because no real repeat scans were available. It does not diagnose anything, and the AI part never claims to. Credit the head data: HUTUBS, TU Berlin, CC BY 4.0. Then take questions.");
+s.addNotes("About 20 seconds. To close: a visualization prototype, every scan simulated, no diagnosis, and the AI never claims one. Head data from HUTUBS, TU Berlin, CC BY 4.0. Then take questions.");
 
 (async () => {
   await pres.writeFile({ fileName: OUT });
