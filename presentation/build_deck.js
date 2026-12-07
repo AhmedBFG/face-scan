@@ -452,7 +452,7 @@ fields.forEach(([icon, h, d], i) => move("fade", () => {
   text(s, d, { x: x + 0.25, y: y + 1.2, w: 3.35, h: 0.85, fontSize: 14, color: C.accent5 });
 }, { dur: 450, gap: 100 }));
 move("fade", () => text(s, "Ideas only: none of this has been tested here, and this prototype is not a medical device.", { x: 0.7, y: 6.4, w: 11.9, h: 0.5, fontSize: 16, bold: true, color: C.accent3 }));
-s.addNotes("About 30 seconds. Where could this go? Anywhere someone wants to see, in millimetres, how a surface changed between two visits: swelling after an operation, a jaw during dental treatment, before and after cosmetic surgery. The core is not specific to faces, so later arms and legs for rehabilitation, the fit of masks and helmets, even dents or wear on industrial parts. These are ideas only: none is tested, and this is not a medical device.");
+s.addNotes("About 30 seconds. Where could this go? Anywhere someone wants to see, in millimetres, how a surface changed between two visits: swelling after an operation, a jaw during dental treatment, before and after cosmetic surgery. The core is not specific to faces, so later arms and legs for rehabilitation, the fit of masks and helmets, even dents or wear on industrial parts. These are ideas only, none of them tested.");
 
 // 15  Limits
 s = pres.addSlide({ masterName: "CLOSE_DARK", sectionTitle: "Demo and close" });
