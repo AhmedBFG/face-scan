@@ -1,4 +1,4 @@
-// Builds presentation/face_scan.pptx (15 slides, about 12 minutes, non-expert audience, dark navy/violet/pink look).
+// Builds presentation/face_scan.pptx (16 slides, about 12-13 minutes, non-expert audience, dark navy/violet/pink look).
 //   1. PYTHONPATH=. face3d\Scripts\python.exe presentation\make_assets.py     (backgrounds, icons, head pictures)
 //   2. cd presentation && node build_deck.js
 // Every number in a chart comes from the result files in ../results, so the deck follows the project;
@@ -478,7 +478,27 @@ move("fade", () => {
 }, { dur: 700 });
 s.addNotes("About 45 seconds. Two more results the app produces. On the left, the first page of the PDF report: a warning that it is a student prototype and not a medical device, the two scans, the quality checks with the reason for each, and further down the colour map and the numbers. On the right, the history of one person over several visits. Here it is simulated: we added a swelling that grows by one millimetre each visit. The grey band is the noise floor. The red line rises out of it, so from the second visit on the change is above the noise floor, while the blue line stays inside it. Both are simulated scans of the public head.");
 
-// 15  Limits
+// 15  The tools it is built with (requirements.txt and the imports in src/, 12-07)
+s = pres.addSlide({ masterName: "CONTENT", sectionTitle: "Demo and close" });
+label(s, "Built with");
+s.addText("The tools behind it", { placeholder: "title" });
+const stack = [["3D geometry", "Open3D · trimesh · NumPy · SciPy", "Load and clean scans, line them up (ICP), measure distances", C.accent4],
+               ["Face AI", "MediaPipe · ArcFace (OpenCV) · PyTorch", "Face landmarks, same-person check, my small networks", C.accent3],
+               ["Language models", "Ollama + qwen2.5 3B · Gemini (free)", "The summary and the answers, always number-checked", C.accent5],
+               ["Reports and figures", "ReportLab · Jinja2 · Matplotlib", "The PDF report, its text template, maps and charts", C.accent4],
+               ["App and history", "Tkinter · Pillow · SQLite", "The desktop window and each person's history", C.accent3],
+               ["Quality", "Python 3.11 · pytest · Git", "200+ automated tests, a commit for every step", C.accent5]];
+stack.forEach(([tag, tools, use, color], i) => move("fade", () => {
+  const x = 0.7 + (i % 2) * 6.05, y = 1.8 + Math.floor(i / 2) * 1.55;
+  card(s, `Tool group ${i + 1} card`, x, y, 5.85, 1.38);
+  text(s, tag.toUpperCase(), { x: x + 0.25, y: y + 0.15, w: 5.3, h: 0.28, fontSize: 11, bold: true, color, charSpacing: 3 });
+  text(s, tools, { x: x + 0.25, y: y + 0.45, w: 5.3, h: 0.42, fontSize: 19, bold: true, fontFace: "+mj-lt" });
+  text(s, use, { x: x + 0.25, y: y + 0.92, w: 5.3, h: 0.35, fontSize: 13, color: C.accent5 });
+}, { dur: 400, gap: 150 }));
+move("fade", () => text(s, "All free. Everything runs on one laptop (4 GB of video memory); only Gemini is online, and it gets numbers only.", { x: 0.7, y: 6.5, w: 11.9, h: 0.4, fontSize: 15, bold: true, color: C.accent3 }));
+s.addNotes("About 30 seconds. These are the tools the prototype is built with, all free. Open3D does the 3D work: loading the scans, lining them up with ICP and measuring distances, with NumPy and SciPy for the maths. For faces, MediaPipe finds the landmarks, ArcFace, run through OpenCV, checks that both scans look like the same person, and PyTorch trains my small networks. The summary is written by a language model: qwen2.5 with 3 billion parameters through Ollama on this laptop, or the free Gemini API, which only ever receives numbers. ReportLab makes the PDF, Matplotlib the maps and charts, and the desktop window is Tkinter. Over 200 automated tests with pytest check every part, and every step is a Git commit.");
+
+// 16  Limits
 s = pres.addSlide({ masterName: "CLOSE_DARK", sectionTitle: "Demo and close" });
 s.addText("What this is", { placeholder: "title" });
 [["What it is", "A visualization prototype for tracking change on a surface.", C.accent1, HEX.violet],
