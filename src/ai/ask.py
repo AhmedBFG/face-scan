@@ -49,6 +49,7 @@ MEASUREMENT_WORDS = ("noise", "floor", "volume", "quality", "align", "residual",
 HELP = ("I can answer from this report about where and how much the surface changed, the noise floor, the volume "
         "per region and the scan quality.")
 
+IDENTITY_WORDS = ("same person", "same face", "identity")
 # question words (matched as word beginnings: "swell" matches "swelling") -> the start of the fact lines that answer
 TOPICS = (
     (("where", "most", "large", "big", "outward", "inward", "swell", "dent", "grew", "moved", "cheek",
@@ -56,9 +57,11 @@ TOPICS = (
     (("noise", "floor", "real", "reliab", "trust", "sure", "signific", "above", "within", "certain", "range",
       "repeat"), ("largest", "noise floor", "how sure")),
     (("volume", "ml", "much", "region", "area"), ("volume", "no region")),
-    # "same person"/"identity": "Is it the same person?" got "The report does not say" (12-04 run)
-    (("quality", "scan", "good", "bad", "warn", "fail", "pass", "smooth", "hole", "same person", "same face",
-      "identity"), ("scan quality", "both scans", "first scan", "second scan")),
+    # "quality checks" (the passed ones): without it "Is the scan quality good?" saw no check at all (12-07 run)
+    (("quality", "scan", "good", "bad", "warn", "fail", "pass", "smooth", "hole"),
+     ("scan quality", "quality checks", "both scans", "first scan", "second scan")),
+    # its own topic: among every quality line "Is it the same person?" got "The report does not say" (12-04, 12-07 runs)
+    (IDENTITY_WORDS, ("both scans identity",)),
     (("align", "line", "lined", "residual", "pose", "fitness"), ("alignment", "the two scans could not", "both scans")),
     (("simulat", "fake", "real person"), ("the second scan is simulated",)),
     # questions about the method itself: answered from METHOD below
@@ -104,6 +107,11 @@ def ask_facts(section):
                   f"{r['peak_inward_mm']:.{d}f} mm" for r in ch.get("regions") or []]
     if confidence_line(ch):                      # only for a comparison run with --confidence
         lines.append(confidence_line(ch))
+    elif ch:
+        # without it "How sure is the result?" got "The result is within the how-sure range" from the METHOD line alone
+        # (12-07 run): nothing said the range was never measured
+        lines.append("how sure: the report does not say, because this comparison was run without the how-sure "
+                     "re-runs (tick How sure and run it again to get a range)")
     lines += check_lines(section)
     passed = [f"{c['name']} ({c['scan']})" for c in section["quality"]["checks"] if c["verdict"] == "pass"]
     if passed:                                   # without numbers: their limits are not measurements of this scan
@@ -116,10 +124,12 @@ def ask_facts(section):
 
 
 def check_lines(section):
-    """The quality checks that did not pass, with their reasons. Their reasons also hold LIMIT values ("warn above
-    1 mm, fail above 2.5 mm"): the model reads them, but its answer may only use the measured values (answer())."""
+    """The quality checks that did not pass, with their reasons, and the identity check always: as a bare
+    "identity (both scans)" among the passed checks, "Is it the same person?" got "The report does not say" (12-07
+    run). Their reasons also hold LIMIT values ("warn above 1 mm, fail above 2.5 mm"): the model reads them, but its
+    answer may only use the measured values (answer())."""
     return [f"{c['scan']} {c['name']} check: {c['verdict']}, {OLD_ALIGNMENT.sub(_new_alignment, c['reason'])}"
-            for c in section["quality"]["checks"] if c["verdict"] != "pass"]
+            for c in section["quality"]["checks"] if c["verdict"] != "pass" or c["name"] == "identity"]
 
 
 def _new_alignment(m):
@@ -206,7 +216,10 @@ def within_limit_problem(text, checks):
 # "How sure is the result?" got "The result is within the noise floor" (12-02 run), with no number for the number
 # check to judge, while both largest changes were above it. Only "the result/change(s)/swelling/dent" right after
 # "the": "The nose change is within the noise floor" names a region and may be true.
-RESULT_WITHIN = re.compile(r"\bthe\s+(result|results|change|changes|swelling|dent)\s+(is|are|was|were)\s+(still\s+)?"
+# "The largest outward and inward changes are within the noise floor" passed (12-07 run): plain size/direction words
+# may stand between, a region name may not.
+RESULT_WITHIN = re.compile(r"\bthe\s+((largest|biggest|main|overall|measured|outward|inward|and|both)\s+){0,5}"
+                           r"(result|results|change|changes|swelling|dent)\s+(is|are|was|were)\s+(still\s+)?"
                            r"(within|below|inside|under)\s+the\s+noise\s+floor", re.I)
 
 
@@ -284,7 +297,10 @@ def answer(section, question, use_llm=False, generate=None):
     found = keyword_answer(question, lines)
     fallback = ({"text": found, "source": "the report's own sentences", "note": None} if found else
                 {"text": HELP, "source": "fixed text (no part of the report matched the question)", "note": None})
-    if not use_llm:
+    # "Is it the same person?": the 3B model answered from the "simulated" line and ignored the identity check, and with
+    # the identity line first it said "The scans are of the same person" for weak evidence (12-07 runs; first-first also
+    # made "Did the nose change?" take the cheek's 2.4 mm). The check's own sentence says it right.
+    if not use_llm or (found and _has(question.lower(), IDENTITY_WORDS)):
         return fallback
     # The 3B model gets lost in a long list: with every fact line (method, regions, checks) it said "The report does not
     # say" to 9 of 15 everyday questions (12-02 run). So it sees the core facts plus the lines about the question's

@@ -38,7 +38,9 @@ def test_the_sentence_the_report_the_window_and_ask_use():
     a = analysis()
     a["change"]["confidence"] = CONF
     assert line in ask.ask_facts(a) and line in ask.answer(a, "How sure is it?")["text"]
-    assert "How sure" not in " ".join(ask.ask_facts(analysis()))           # only when it was measured
+    unmeasured = " ".join(ask.ask_facts(analysis()))
+    assert "How sure (" not in unmeasured and "re-runs): a repeat scan" not in unmeasured   # only when it was measured
+    assert "how sure: the report does not say" in unmeasured             # ... and Ask says so (12-07)
     assert compare_args("a.ply", "b.ply", False, "", "", confidence=True)[-1] == "--confidence"
     assert "--confidence" not in compare_args("a.ply", "b.ply", False, "", "")
 

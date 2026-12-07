@@ -190,3 +190,26 @@ def test_a_value_that_met_its_own_limit_is_not_put_past_a_limit():
 def test_the_hidden_truth_of_a_session_is_not_among_the_facts():
     lines = " ".join(ask.ask_facts({**analysis(), "session": SESSION}))
     assert "3.7" not in lines and "2.3" not in lines and "the second scan is simulated" in lines
+
+
+def test_how_sure_and_same_person_have_their_own_facts_12_07():
+    """12-07 run with the real 3B model: "How sure is the result?" on a report without the how-sure re-runs got "The
+    result is within the how-sure range"; "Is it the same person?" got "The report does not say" (a passed identity
+    check was only a name in a list); "The largest outward and inward changes are within the noise floor" passed."""
+    a = analysis()
+    a["change"]["confidence"] = None
+    lines = ask.ask_facts(a)
+    assert any(line.startswith("how sure: the report does not say") for line in lines)
+    assert "how sure: the report does not say" in ask.answer(a, "How sure is the result?")["text"].lower()
+    a["quality"]["checks"].append({"scan": "both scans", "name": "identity", "verdict": "pass", "reason":
+                                   "the two faces look like the same person to the face recognition model (similarity "
+                                   "0.94, warn below 0.68); weak evidence, not proof"})
+    calls = []
+    same = ask.answer(a, "Is it the same person?", use_llm=True, generate=lambda m, p: calls.append(m) or "Yes.")
+    assert not calls and same["source"] == "the report's own sentences" and "weak evidence, not proof" in same["text"]
+    both = analysis()
+    both["change"]["inward"] = {"mm": 1.1, "where": "near the chin", "above_floor": True}
+    said = "The scan quality is good, and the largest outward and inward changes are within the noise floor."
+    assert "within the noise floor" in ask.answer(both, "Good?", use_llm=True, generate=lambda m, p: said)["note"]
+    ok = "The nose change is within the noise floor."                    # a named region still may be
+    assert "numbers checked" in ask.answer(both, "Nose?", use_llm=True, generate=lambda m, p: ok)["source"]
