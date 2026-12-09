@@ -434,7 +434,7 @@ stack.forEach(([tag, tools, use, color], i) => move("fade", () => {
 move("fade", () => text(s, "All free. Everything runs on one laptop (4 GB of video memory); only Gemini is online, and it gets numbers only.", { x: 0.7, y: 6.5, w: 11.9, h: 0.4, fontSize: 15, bold: true, color: C.accent3 }));
 s.addNotes("About 20 seconds. The tools, all free: Open3D, NumPy and SciPy for the 3D work; MediaPipe, ArcFace and PyTorch for faces; qwen2.5 through Ollama, or Gemini with numbers only; ReportLab and Matplotlib for the report; Tkinter for the window. Over 200 automated tests check every part.");
 
-// 14  Where it could be used (back from f47ce54^, shorter notes, 12-07)
+// 14  Where it could be used (back from b8bd9e5^, shorter notes, 12-07)
 s = pres.addSlide({ masterName: "CONTENT", sectionTitle: "Demo and close" });
 label(s, "Possible uses");
 s.addText("Where this technology could be used", { placeholder: "title" });
