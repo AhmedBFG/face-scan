@@ -521,10 +521,11 @@ def limits(analysis):
         f"The noise floor was measured with simulated {'smooth' if smooth else 'independent'} noise ({noise_mm:g} "
         "mm per point) on copies of the same model, with the first scan treated as clean. Two real scans differ more "
         "than that, so a real change should be clearly above it. "
-        + ("The quality check does not notice smooth noise (neighbouring points move together; noise sweep in the README)."
+        + ("The quality check does not notice smooth noise (neighbouring points move together; noise sweep in "
+           "docs/DETAILS.md)."
            if smooth else
            "If a real scanner's noise is smooth (neighbouring points move together) the floor is two to three times "
-           "higher than this, and the quality check does not notice that kind of noise (noise sweep in the README)."),
+           "higher than this, and the quality check does not notice that kind of noise (noise sweep in docs/DETAILS.md)."),
         "Each point is compared with the NEAREST point of the first scan. Movement along the surface (sideways) is "
         "under-stated; only movement in or out is measured well.",
         f"The size of a change is an average over the {config.SYNTHETIC['smoothing_neighbours']} nearest points (a "

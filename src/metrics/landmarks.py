@@ -147,7 +147,7 @@ class LandmarkDetector:
         if not path.exists():
             raise LandmarkError(
                 f"MediaPipe model not found: {path}. Download face_landmarker.task into models/ "
-                f"(url and sha256 in config.LANDMARKS; see the README, milestone 4).")
+                f"(url and sha256 in config.LANDMARKS; see docs/DETAILS.md, milestone 4).")
         import mediapipe as mp
         from mediapipe.tasks import python as mpp
         from mediapipe.tasks.python import vision
