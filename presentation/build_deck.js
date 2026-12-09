@@ -1,4 +1,4 @@
-// Builds presentation/face_scan.pptx (15 slides, about 8 minutes of talk plus demo and questions, non-expert audience, dark navy/violet/pink look).
+// Builds presentation/face_scan.pptx (16 slides, about 8 minutes of talk plus demo and questions, non-expert audience, dark navy/violet/pink look).
 //   1. PYTHONPATH=. face3d\Scripts\python.exe presentation\make_assets.py     (backgrounds, icons, head pictures)
 //   2. cd presentation && node build_deck.js
 // Every number in a chart comes from the result files in ../results, so the deck follows the project;
@@ -466,7 +466,18 @@ s.addText("What this is", { placeholder: "title" });
   text(s, d, { x: x + 0.3, y: 3.4, w: 3.1, h: 2.3, fontSize: 22 });
 }, { dur: 700, gap: 300 }));
 text(s, "Head data: HUTUBS database, Brinkmann et al. (2019), CC BY 4.0, doi 10.14279/depositonce-8487.", { x: 0.8, y: 6.5, w: 11.7, h: 0.3, fontSize: 13, color: C.accent5 });
-s.addNotes("About 20 seconds. To close: a visualization prototype, every scan simulated, no diagnosis, and the AI never claims one. Head data from HUTUBS, TU Berlin, CC BY 4.0. Then take questions.");
+s.addNotes("About 20 seconds. To close: a visualization prototype, every scan simulated, no diagnosis, and the AI never claims one. Head data from HUTUBS, TU Berlin, CC BY 4.0.");
+
+// 16  Thank you: the title slide's layout again, so the talk ends where it began
+s = pres.addSlide({ masterName: "TITLE_DARK", sectionTitle: "Demo and close" });
+s.addText("Thank you for your attention", { placeholder: "title" });
+s.addText("Questions are welcome", { placeholder: "body" });
+move("fade", () => {
+  card(s, "Head picture card", 7.0, 0.75, 5.8, 5.8, C.background2, HEX.violet);
+  pic(s, "spin_shaded.gif", { x: 7.1, y: 0.85, w: 5.6, h: 5.6, objectName: "Shaded head, swaying" });
+}, { dur: 900 });
+move("fade", () => text(s, "Ahmed Belgacem  |  Applied IT  |  2026", { x: 0.8, y: 6.25, w: 6, h: 0.35, fontSize: 16, color: C.accent5 }));
+s.addNotes("About 10 seconds. Thank you for your attention. I am happy to take your questions.");
 
 (async () => {
   await pres.writeFile({ fileName: OUT });
